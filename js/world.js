@@ -231,7 +231,7 @@ const World = (() => {
       const offset = (rng() > 0.5 ? 1 : -1) * (width * 0.28);
       c.position.set(p.x + side.x * offset, 0, p.z + side.z * offset);
       scene.add(c);
-      obstacles.push({ x: c.position.x, z: c.position.z, r: 0.55, mesh: c });
+      obstacles.push({ type: "circle", x: c.position.x, z: c.position.z, r: 0.55, mesh: c });
     }
 
     const traffic = [];
@@ -299,9 +299,12 @@ const World = (() => {
     obstacles.push({ x: -35, z: 0, r: 0, box: { minX: -35.4, maxX: -34.6, minZ: -25, maxZ: 25 } });
     obstacles.push({ x: 35, z: 0, r: 0, box: { minX: 34.6, maxX: 35.4, minZ: -25, maxZ: 25 } });
 
-    const bayW = level.parallel ? 6.2 : 2.7 - level.difficulty * 0.25;
+    const bayW = level.parallel ? 6.2 : Math.max(2.55, 2.85 - level.difficulty * 0.25);
     const bayD = level.parallel ? 2.6 : 5.3 - level.difficulty * 0.3;
-    const targetX = level.parallel ? 8 : -10 + rng() * 20;
+    const bayCenters = [];
+    for (let i = 0; i < 8; i++) bayCenters.push(-18 + i * 6);
+    const bayIndex = 1 + Math.floor(rng() * 6);
+    const targetX = level.parallel ? 8 : bayCenters[bayIndex];
     const targetZ = level.parallel ? -16 : -14;
     const heading = level.parallel ? Math.PI / 2 : (level.reversePark ? Math.PI : 0);
 
@@ -317,27 +320,38 @@ const World = (() => {
     scene.add(bay);
 
     const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    const cols = 8;
-    for (let i = 0; i < cols; i++) {
-      const x = -21 + i * 6;
+    for (let i = 0; i < 9; i++) {
       const line = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 5.2), lineMat);
-      line.position.set(x, 0.04, -14);
+      line.position.set(-21 + i * 6, 0.04, -14);
       scene.add(line);
-      if (Math.abs(x - targetX) > 2.2 && rng() > 0.28) {
-        const pc = parkedCar([0xcfd8e3, 0xc44536, 0x2f6f4e, 0x2b4c7e, 0xd4a017][i % 5]);
-        pc.position.set(x + 3, 0, -14);
-        pc.rotation.y = Math.PI;
-        scene.add(pc);
-        obstacles.push({ x: pc.position.x, z: pc.position.z, r: 1.45 });
-      }
     }
+
+    bayCenters.forEach((cx, i) => {
+      const isTarget = !level.parallel && Math.abs(cx - targetX) < 0.1;
+      if (isTarget) return;
+      if (level.n <= 8 && Math.abs(cx - targetX) < 6.1 && rng() > 0.55) return;
+      if (rng() < 0.18) return;
+      const pc = parkedCar([0xcfd8e3, 0xc44536, 0x2f6f4e, 0x2b4c7e, 0xd4a017][i % 5]);
+      pc.position.set(cx, 0, -14);
+      pc.rotation.y = Math.PI;
+      scene.add(pc);
+      obstacles.push({
+        type: "car",
+        x: cx,
+        z: -14,
+        heading: Math.PI,
+        hw: 0.98,
+        hl: 2.2,
+        r: 1.55,
+      });
+    });
 
     for (let i = 0; i < Math.floor(level.obstacles / 2); i++) {
       const c = cone();
       c.position.set(-20 + rng() * 40, 0, -4 + rng() * 16);
       if (Math.hypot(c.position.x - targetX, c.position.z - targetZ) < 5) continue;
       scene.add(c);
-      obstacles.push({ x: c.position.x, z: c.position.z, r: 0.5 });
+      obstacles.push({ type: "circle", x: c.position.x, z: c.position.z, r: 0.5 });
     }
 
     for (let i = 0; i < 10; i++) {
@@ -395,9 +409,9 @@ const World = (() => {
     scene.add(bay);
     race.kind = "mixed";
     race.parking = { x: targetX, z: targetZ, w: bayW, d: bayD, heading: 0, mesh: bay, parallel: false, reverse: level.reversePark };
-    race.obstacles.push({ x: targetX + 4, z: targetZ, r: 1.4 });
+    race.obstacles.push({ type: "car", x: targetX + 4.2, z: targetZ, heading: 0, hw: 0.98, hl: 2.2, r: 1.55 });
     const pc = parkedCar(0x333333);
-    pc.position.set(targetX + 4, 0, targetZ);
+    pc.position.set(targetX + 4.2, 0, targetZ);
     scene.add(pc);
     return race;
   }
@@ -417,20 +431,119 @@ const World = (() => {
     return c.dist < world.width * 0.55;
   }
 
-  function hitObstacle(world, x, z, radius) {
-    for (const o of world.obstacles) {
-      if (o.box) {
-        const nx = Math.max(o.box.minX, Math.min(x, o.box.maxX));
-        const nz = Math.max(o.box.minZ, Math.min(z, o.box.maxZ));
-        if (Math.hypot(x - nx, z - nz) < radius) return o;
-      } else if (Math.hypot(x - o.x, z - o.z) < radius + o.r) {
-        return o;
+  function axesOf(heading) {
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    return [
+      { x: fx, z: fz },
+      { x: fz, z: -fx },
+    ];
+  }
+
+  function projectOBB(obb, axis) {
+    const ax = axesOf(obb.heading);
+    const r = Math.abs(ax[0].x * axis.x + ax[0].z * axis.z) * obb.hl
+      + Math.abs(ax[1].x * axis.x + ax[1].z * axis.z) * obb.hw;
+    const c = obb.x * axis.x + obb.z * axis.z;
+    return { min: c - r, max: c + r };
+  }
+
+  function obbMTV(a, b) {
+    const axes = axesOf(a.heading).concat(axesOf(b.heading));
+    let minOverlap = Infinity;
+    let mtv = null;
+    for (const axis of axes) {
+      const pa = projectOBB(a, axis);
+      const pb = projectOBB(b, axis);
+      const overlap = Math.min(pa.max, pb.max) - Math.max(pa.min, pb.min);
+      if (overlap <= 0) return null;
+      if (overlap < minOverlap) {
+        minOverlap = overlap;
+        const dir = (a.x - b.x) * axis.x + (a.z - b.z) * axis.z < 0 ? -1 : 1;
+        mtv = { x: axis.x * dir * (overlap + 0.04), z: axis.z * dir * (overlap + 0.04) };
       }
     }
-    for (const t of world.traffic) {
-      if (Math.hypot(x - t.mesh.position.x, z - t.mesh.position.z) < radius + 1.4) return t;
+    return mtv;
+  }
+
+  function playerOBB(p) {
+    return { x: p.x, z: p.z, heading: p.heading, hw: 0.96, hl: 2.15 };
+  }
+
+  function resolveCollisions(world, p) {
+    let hit = null;
+    const body = playerOBB(p);
+
+    for (let iter = 0; iter < 3; iter++) {
+      body.x = p.x;
+      body.z = p.z;
+      body.heading = p.heading;
+
+      for (const o of world.obstacles) {
+        if (o.box) {
+          const nx = Math.max(o.box.minX, Math.min(p.x, o.box.maxX));
+          const nz = Math.max(o.box.minZ, Math.min(p.z, o.box.maxZ));
+          let dx = p.x - nx;
+          let dz = p.z - nz;
+          let dist = Math.hypot(dx, dz);
+          const need = 1.2;
+          if (dist < need) {
+            if (dist < 0.001) {
+              dx = p.x - (o.box.minX + o.box.maxX) / 2;
+              dz = p.z - (o.box.minZ + o.box.maxZ) / 2;
+              dist = Math.hypot(dx, dz) || 1;
+            }
+            p.x += (dx / dist) * (need - dist + 0.02);
+            p.z += (dz / dist) * (need - dist + 0.02);
+            hit = o;
+          }
+        } else if (o.type === "car") {
+          const mtv = obbMTV(body, o);
+          if (mtv) {
+            p.x += mtv.x;
+            p.z += mtv.z;
+            hit = o;
+          }
+        } else {
+          const dx = p.x - o.x;
+          const dz = p.z - o.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const need = 1.25 + (o.r || 0.5);
+          if (dist < need) {
+            p.x += (dx / dist) * (need - dist + 0.02);
+            p.z += (dz / dist) * (need - dist + 0.02);
+            hit = o;
+          }
+        }
+      }
+
+      for (const t of world.traffic) {
+        const other = {
+          x: t.mesh.position.x,
+          z: t.mesh.position.z,
+          heading: t.mesh.rotation.y,
+          hw: 0.98,
+          hl: 2.2,
+        };
+        const mtv = obbMTV(body, other);
+        if (mtv) {
+          p.x += mtv.x;
+          p.z += mtv.z;
+          hit = t;
+        }
+      }
     }
-    return null;
+
+    if (hit) {
+      p.speed *= 0.15;
+      p.vx *= 0.2;
+      p.vz *= 0.2;
+    }
+    return hit;
+  }
+
+  function hitObstacle(world, x, z, radius) {
+    return resolveCollisions(world, { x, z, heading: 0, radius, speed: 0, vx: 0, vz: 0 });
   }
 
   function updateTraffic(world, dt) {
@@ -452,12 +565,14 @@ const World = (() => {
     const dz = p.z - b.z;
     const localX = Math.cos(-b.heading) * dx - Math.sin(-b.heading) * dz;
     const localZ = Math.sin(-b.heading) * dx + Math.cos(-b.heading) * dz;
-    const inside = Math.abs(p.x - b.x) < b.w * 0.48 && Math.abs(p.z - b.z) < b.d * 0.48;
+    const blocked = world.obstacles.some((o) => o.type === "car" && Math.hypot(o.x - b.x, o.z - b.z) < 2.2);
+    if (blocked) return false;
+    const inside = Math.abs(p.x - b.x) < Math.max(1.15, b.w * 0.48) && Math.abs(p.z - b.z) < b.d * 0.48;
     let dh = Math.abs(((p.heading - b.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     const aligned = dh < 0.38 || Math.abs(dh - Math.PI) < 0.38;
     const stopped = Math.abs(p.speed) < 0.7;
     return inside && aligned && stopped;
   }
 
-  return { build, onRoad, hitObstacle, updateTraffic, parkedOk, closestOnSamples };
+  return { build, onRoad, hitObstacle, resolveCollisions, updateTraffic, parkedOk, closestOnSamples };
 })();

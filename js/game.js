@@ -248,13 +248,10 @@ const Game = (() => {
   }
 
   function collide() {
-    const hit = World.hitObstacle(world, phys.x, phys.z, phys.radius);
+    const hit = World.resolveCollisions(world, phys);
     if (hit && phys.invuln <= 0) {
       phys.crashes++;
-      phys.invuln = 1.05;
-      phys.speed *= -0.25;
-      phys.x -= Math.sin(phys.heading) * 0.8;
-      phys.z -= Math.cos(phys.heading) * 0.8;
+      phys.invuln = 0.85;
       AudioSys.crash();
       spawnParticles(phys.x, phys.z, 0xffaa33);
       if (onHud) onHud({ type: "msg", text: "CONTACT" });
