@@ -1,8 +1,11 @@
 const AudioSys = (() => {
   let ctx = null;
-  let musicGain, sfxGain, engineGain, engineFilter, engineOscA, engineOscB, noiseSrc, noiseGain;
-  let screechGain, windGain, musicTimer = null;
-  let started = false;
+  let musicGain, sfxGain, engineGain, engineFilter, engineOscA, engineOscB, engineOscC, noiseSrc, noiseGain;
+  let screechGain, windGain, rainGain, musicTimer = null;
+  let musicStep = 0;
+  let nextNote = 0;
+  let lastGear = 1;
+  let ambience = "none";
 
   function ensure() {
     if (ctx) return;
@@ -17,8 +20,8 @@ const AudioSys = (() => {
   function applyVolumes() {
     if (!ctx) return;
     const s = Save.settings();
-    musicGain.gain.value = s.music * 0.16;
-    sfxGain.gain.value = s.sfx * 0.42;
+    musicGain.gain.value = s.music * 0.18;
+    sfxGain.gain.value = s.sfx * 0.46;
   }
 
   function beep(freq, dur, type, gain, dest) {
@@ -43,18 +46,57 @@ const AudioSys = (() => {
     return buf;
   }
 
+  function tone(freq, dur, type, gain, dest, when) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.value = 0.0001;
+    o.connect(g);
+    g.connect(dest);
+    const t = when || ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+  }
+
+  function scheduleMusic() {
+    if (!ctx || !musicTimer) return;
+    const now = ctx.currentTime;
+    while (nextNote < now + 0.18) {
+      const step = musicStep % 16;
+      const bass = [55, 55, 65.4, 55, 73.4, 65.4, 49, 55][Math.floor(step / 2) % 8];
+      const lead = [220, 261.6, 329.6, 293.7, 261.6, 246.9, 220, 196][step % 8];
+      if (step % 2 === 0) tone(bass, 0.34, "sine", 0.09, musicGain, nextNote);
+      if (step % 4 === 0) tone(bass * 2, 0.22, "triangle", 0.035, musicGain, nextNote);
+      if (step % 2 === 1) tone(lead, 0.16, "triangle", 0.028, musicGain, nextNote);
+      if (step % 4 === 2) {
+        const hat = ctx.createBufferSource();
+        hat.buffer = noiseBuffer(0.05);
+        const hf = ctx.createBiquadFilter();
+        hf.type = "highpass";
+        hf.frequency.value = 6000;
+        const hg = ctx.createGain();
+        hg.gain.value = 0.03;
+        hat.connect(hf);
+        hf.connect(hg);
+        hg.connect(musicGain);
+        hat.start(nextNote);
+        hg.gain.exponentialRampToValueAtTime(0.0001, nextNote + 0.05);
+      }
+      nextNote += 0.22;
+      musicStep++;
+    }
+  }
+
   function startMusic() {
     ensure();
     if (musicTimer) return;
-    const notes = [110, 146.8, 164.8, 196, 164.8, 146.8, 130.8, 110];
-    let i = 0;
-    musicTimer = setInterval(() => {
-      if (!ctx) return;
-      beep(notes[i % notes.length], 0.42, "triangle", 0.07, musicGain);
-      if (i % 2 === 0) beep(notes[i % notes.length] / 2, 0.5, "sine", 0.05, musicGain);
-      if (i % 4 === 0) beep(55, 0.18, "sine", 0.08, musicGain);
-      i++;
-    }, 360);
+    nextNote = ctx.currentTime + 0.05;
+    musicStep = 0;
+    musicTimer = setInterval(scheduleMusic, 80);
   }
 
   function stopMusic() {
@@ -62,89 +104,103 @@ const AudioSys = (() => {
     musicTimer = null;
   }
 
+  function makeNoise(seconds, filterType, freq, gainVal) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(seconds);
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = freq;
+    const gain = ctx.createGain();
+    gain.gain.value = gainVal;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(sfxGain);
+    src.start();
+    return { src, gain, filter };
+  }
+
   function startEngine() {
     ensure();
     if (engineOscA) return;
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = "lowpass";
-    engineFilter.frequency.value = 900;
+    engineFilter.frequency.value = 980;
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0001;
     engineOscA = ctx.createOscillator();
     engineOscB = ctx.createOscillator();
+    engineOscC = ctx.createOscillator();
     engineOscA.type = "sawtooth";
     engineOscB.type = "square";
-    engineOscA.frequency.value = 58;
-    engineOscB.frequency.value = 29;
+    engineOscC.type = "triangle";
+    engineOscA.frequency.value = 52;
+    engineOscB.frequency.value = 26;
+    engineOscC.frequency.value = 104;
     engineOscA.connect(engineFilter);
     engineOscB.connect(engineFilter);
+    engineOscC.connect(engineFilter);
     engineFilter.connect(engineGain);
     engineGain.connect(sfxGain);
     engineOscA.start();
     engineOscB.start();
+    engineOscC.start();
 
-    noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = noiseBuffer(2);
-    noiseSrc.loop = true;
-    noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.0001;
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = "bandpass";
-    noiseFilter.frequency.value = 420;
-    noiseSrc.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(sfxGain);
-    noiseSrc.start();
+    const rumble = makeNoise(2, "bandpass", 380, 0.0001);
+    noiseSrc = rumble.src;
+    noiseGain = rumble.gain;
+    const screech = makeNoise(1.4, "highpass", 1900, 0.0001);
+    screechGain = screech.gain;
+    const wind = makeNoise(2, "lowpass", 640, 0.0001);
+    windGain = wind.gain;
+    const rain = makeNoise(2.2, "bandpass", 2400, 0.0001);
+    rainGain = rain.gain;
+    lastGear = 1;
+  }
 
-    screechGain = ctx.createGain();
-    screechGain.gain.value = 0.0001;
-    const screech = ctx.createBufferSource();
-    screech.buffer = noiseBuffer(1.5);
-    screech.loop = true;
-    const screechFilter = ctx.createBiquadFilter();
-    screechFilter.type = "highpass";
-    screechFilter.frequency.value = 1800;
-    screech.connect(screechFilter);
-    screechFilter.connect(screechGain);
-    screechGain.connect(sfxGain);
-    screech.start();
-
-    windGain = ctx.createGain();
-    windGain.gain.value = 0.0001;
-    const wind = ctx.createBufferSource();
-    wind.buffer = noiseBuffer(2);
-    wind.loop = true;
-    const windFilter = ctx.createBiquadFilter();
-    windFilter.type = "lowpass";
-    windFilter.frequency.value = 700;
-    wind.connect(windFilter);
-    windFilter.connect(windGain);
-    windGain.connect(sfxGain);
-    wind.start();
+  function gearFromSpeed(speed) {
+    const kmh = Math.abs(speed) * 3.6;
+    if (speed < -0.4) return 0;
+    if (kmh < 4) return 1;
+    if (kmh < 28) return 1;
+    if (kmh < 52) return 2;
+    if (kmh < 82) return 3;
+    if (kmh < 118) return 4;
+    if (kmh < 155) return 5;
+    return 6;
   }
 
   function setEngine(speed, throttle, extras) {
     if (!engineOscA) return;
     extras = extras || {};
-    const rpm = 58 + Math.abs(speed) * 5.4 + throttle * 26;
-    engineOscA.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.04);
-    engineOscB.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.04);
-    engineFilter.frequency.setTargetAtTime(700 + Math.abs(speed) * 28 + throttle * 400, ctx.currentTime, 0.06);
-    engineGain.gain.setTargetAtTime(0.035 + Math.min(0.09, Math.abs(speed) * 0.0032) + throttle * 0.03, ctx.currentTime, 0.07);
-    if (noiseGain) noiseGain.gain.setTargetAtTime(0.01 + throttle * 0.03 + Math.min(0.03, Math.abs(speed) * 0.001), ctx.currentTime, 0.08);
-    if (windGain) windGain.gain.setTargetAtTime(Math.min(0.05, Math.abs(speed) * 0.0018), ctx.currentTime, 0.1);
+    const gear = gearFromSpeed(speed);
+    if (gear !== lastGear && gear > 0) {
+      beep(180 + gear * 40, 0.06, "square", 0.05);
+      lastGear = gear;
+    }
+    const rpmBand = gear <= 1 ? 0 : (Math.abs(speed) * 3.6) % 34;
+    const rpm = 48 + Math.abs(speed) * 4.6 + throttle * 28 + rpmBand * 0.55 + gear * 3;
+    engineOscA.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.035);
+    engineOscB.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.035);
+    engineOscC.frequency.setTargetAtTime(rpm * 2.02, ctx.currentTime, 0.04);
+    engineFilter.frequency.setTargetAtTime(620 + Math.abs(speed) * 32 + throttle * 520, ctx.currentTime, 0.05);
+    engineGain.gain.setTargetAtTime(0.03 + Math.min(0.1, Math.abs(speed) * 0.0034) + throttle * 0.035, ctx.currentTime, 0.06);
+    if (noiseGain) noiseGain.gain.setTargetAtTime(0.012 + throttle * 0.034 + Math.min(0.03, Math.abs(speed) * 0.0011), ctx.currentTime, 0.08);
+    if (windGain) windGain.gain.setTargetAtTime(Math.min(0.06, Math.abs(speed) * 0.002), ctx.currentTime, 0.1);
     if (screechGain) {
       const slip = extras.slip || 0;
-      screechGain.gain.setTargetAtTime(slip > 0.15 ? Math.min(0.08, slip * 0.07) : 0.0001, ctx.currentTime, 0.05);
+      screechGain.gain.setTargetAtTime(slip > 0.15 ? Math.min(0.09, slip * 0.08) : 0.0001, ctx.currentTime, 0.05);
     }
+    if (rainGain) rainGain.gain.setTargetAtTime(ambience === "rain" ? 0.045 : ambience === "snow" ? 0.012 : 0.0001, ctx.currentTime, 0.2);
   }
 
   function stopEngine() {
-    [engineOscA, engineOscB, noiseSrc].forEach((n) => {
+    [engineOscA, engineOscB, engineOscC, noiseSrc].forEach((n) => {
       if (!n) return;
       try { n.stop(); } catch (e) {}
     });
-    engineOscA = engineOscB = noiseSrc = null;
+    engineOscA = engineOscB = engineOscC = noiseSrc = null;
+    rainGain = null;
   }
 
   function burst(freq, dur, gain) {
@@ -167,7 +223,6 @@ const AudioSys = (() => {
     unlock() {
       ensure();
       if (ctx.state === "suspended") ctx.resume();
-      started = true;
       applyVolumes();
     },
     applyVolumes,
@@ -176,18 +231,20 @@ const AudioSys = (() => {
     startEngine,
     setEngine,
     stopEngine,
-    click() { ensure(); beep(640, 0.08, "square", 0.08); },
-    checkpoint() { ensure(); beep(880, 0.12, "triangle", 0.16); beep(1174, 0.16, "sine", 0.1); },
-    crash() { ensure(); burst(280, 0.28, 0.28); beep(70, 0.2, "sawtooth", 0.16); },
+    setAmbience(kind) { ambience = kind || "none"; },
+    gearFromSpeed,
+    click() { ensure(); beep(720, 0.06, "triangle", 0.06); beep(420, 0.05, "sine", 0.03); },
+    checkpoint() { ensure(); beep(880, 0.1, "triangle", 0.14); beep(1320, 0.16, "sine", 0.1); },
+    crash() { ensure(); burst(240, 0.32, 0.32); beep(62, 0.22, "sawtooth", 0.18); beep(140, 0.1, "square", 0.08); },
     win() {
       ensure();
-      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.22, "triangle", 0.16), i * 110));
+      [392, 523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.24, "triangle", 0.15), i * 95));
     },
     fail() {
       ensure();
-      [330, 247, 196].forEach((f, i) => setTimeout(() => beep(f, 0.22, "sawtooth", 0.12), i * 140));
+      [311, 247, 196, 147].forEach((f, i) => setTimeout(() => beep(f, 0.24, "sawtooth", 0.11), i * 130));
     },
-    count() { ensure(); beep(520, 0.12, "square", 0.12); },
-    go() { ensure(); beep(880, 0.2, "square", 0.16); },
+    count() { ensure(); beep(480, 0.1, "triangle", 0.12); },
+    go() { ensure(); beep(740, 0.18, "triangle", 0.16); beep(980, 0.22, "sine", 0.1); },
   };
 })();

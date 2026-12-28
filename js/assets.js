@@ -124,7 +124,7 @@ const Assets = {
       pmrem.dispose();
     }
     scene.environment = this.envMaps[skyName] || null;
-    scene.environmentIntensity = night ? 0.7 : 1.15;
+    scene.environmentIntensity = night ? 0.82 : 1.28;
   },
 
   makeAsphaltMaterial(repeatX, repeatY) {
@@ -146,9 +146,9 @@ const Assets = {
       map,
       normalMap,
       roughnessMap,
-      roughness: 0.72,
-      metalness: 0.18,
-      envMapIntensity: 0.95,
+      roughness: 0.64,
+      metalness: 0.22,
+      envMapIntensity: 1.12,
       side: THREE.DoubleSide,
     });
   },

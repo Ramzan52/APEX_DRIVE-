@@ -8,6 +8,8 @@ const Save = (() => {
     sfx: 0.8,
     quality: mobile ? "medium" : "high",
     shadows: !mobile,
+    haptics: true,
+    showFps: false,
   });
 
   const emptyProfile = (name, avatar) => ({

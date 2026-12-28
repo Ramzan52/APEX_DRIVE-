@@ -11,8 +11,9 @@ const VFX = (() => {
   let weatherKind = "none";
   let overlay = null;
   let overlayCtx = null;
-  const MAX_PARTICLES = 140;
-  const MAX_SKIDS = 72;
+  let flashAmt = 0;
+  const MAX_PARTICLES = 180;
+  const MAX_SKIDS = 96;
 
   function makeTex(draw) {
     const c = document.createElement("canvas");
@@ -211,16 +212,21 @@ const VFX = (() => {
       overlay.height = height;
     }
     overlayCtx.clearRect(0, 0, width, height);
-    const t = Math.max(0, Math.min(1, (speed - 40) / 140));
+    const t = Math.max(0, Math.min(1, (speed - 36) / 130));
+    if (flashAmt > 0.02) {
+      overlayCtx.fillStyle = "rgba(196,83,74," + (flashAmt * 0.28) + ")";
+      overlayCtx.fillRect(0, 0, width, height);
+    }
+    if (t <= 0.02 && flashAmt <= 0.02) return;
     if (t <= 0.02) return;
-    const g = overlayCtx.createRadialGradient(width / 2, height / 2, height * 0.18, width / 2, height / 2, height * 0.72);
+    const g = overlayCtx.createRadialGradient(width / 2, height / 2, height * 0.16, width / 2, height / 2, height * 0.74);
     g.addColorStop(0, "rgba(0,0,0,0)");
-    g.addColorStop(1, "rgba(0,0,0," + (0.18 + t * 0.28) + ")");
+    g.addColorStop(1, "rgba(0,0,0," + (0.2 + t * 0.32) + ")");
     overlayCtx.fillStyle = g;
     overlayCtx.fillRect(0, 0, width, height);
-    overlayCtx.strokeStyle = "rgba(243,239,230," + (0.05 + t * 0.12) + ")";
+    overlayCtx.strokeStyle = "rgba(243,239,230," + (0.06 + t * 0.14) + ")";
     overlayCtx.lineWidth = 1.2;
-    const streaks = 10 + Math.floor(t * 16);
+    const streaks = 12 + Math.floor(t * 20);
     for (let i = 0; i < streaks; i++) {
       const a = (i / streaks) * Math.PI * 2 + performance.now() * 0.0004;
       const r0 = height * (0.28 + (i % 5) * 0.03);
@@ -267,7 +273,7 @@ const VFX = (() => {
     },
     startWeather(theme, quality) {
       const kind = weatherFor(theme);
-      const count = quality === "low" ? 280 : quality === "medium" ? 520 : 860;
+      const count = quality === "low" ? 320 : quality === "medium" ? 640 : 980;
       buildWeather(kind, count);
     },
     smoke(x, z, heading) {
@@ -282,7 +288,10 @@ const VFX = (() => {
       });
     },
     sparks(x, z) {
-      burst("spark", x, 0.45, z, 14, { size: 0.22 });
+      burst("spark", x, 0.45, z, 18, { size: 0.24 });
+    },
+    flash(amount) {
+      flashAmt = Math.max(flashAmt, amount || 0.4);
     },
     skid(x, z, heading, width) {
       const side = width || 0.72;
@@ -323,6 +332,7 @@ const VFX = (() => {
         if (s.life <= 0) s.mesh.visible = false;
       });
       updateWeather(dt, cam);
+      flashAmt = Math.max(0, flashAmt - dt * 2.4);
       if (overlay) drawSpeed(speedKmh || 0, window.innerWidth, window.innerHeight);
     },
     clearOverlay,

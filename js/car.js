@@ -124,14 +124,39 @@ const Cars = (() => {
   }
 
   function addHeadlights(car) {
-    const left = new THREE.SpotLight(0xfff1c9, 0, 38, 0.55, 0.45, 1.2);
+    const left = new THREE.SpotLight(0xfff4d2, 0, 48, 0.48, 0.38, 1.15);
     left.position.set(-0.55, 0.55, 1.9);
-    left.target.position.set(-0.55, 0.2, 12);
+    left.target.position.set(-0.7, 0.12, 16);
     const right = left.clone();
     right.position.x = 0.55;
-    right.target.position.x = 0.55;
-    car.add(left, left.target, right, right.target);
+    right.target.position.x = 0.7;
+    const glowL = new THREE.Mesh(
+      new THREE.CircleGeometry(0.09, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0 })
+    );
+    glowL.position.set(-0.58, 0.52, 2.02);
+    const glowR = glowL.clone();
+    glowR.position.x = 0.58;
+    car.add(left, left.target, right, right.target, glowL, glowR);
     car.userData.lights = [left, right];
+    car.userData.headGlow = [glowL, glowR];
+  }
+
+  function addBrakeLights(car) {
+    const make = (x) => {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.07, 0.05),
+        new THREE.MeshStandardMaterial({
+          color: 0x3a0808, emissive: 0xff1c14, emissiveIntensity: 0.18, roughness: 0.32, metalness: 0.2,
+        })
+      );
+      mesh.position.set(x, 0.5, -2.08);
+      return mesh;
+    };
+    const left = make(-0.62);
+    const right = make(0.62);
+    car.add(left, right);
+    car.userData.brakeLights = [left, right];
   }
 
   function createMesh(color, opts) {
@@ -140,7 +165,12 @@ const Cars = (() => {
     const low = !!opts.low;
     let root = null;
     if (window.Assets && Assets.ready) root = Assets.cloneCar(model, low);
-    if (!root) return createFallback(color);
+    if (!root) {
+      const fallback = createFallback(color);
+      addBrakeLights(fallback);
+      if (opts.lights) addHeadlights(fallback);
+      return fallback;
+    }
 
     const car = new THREE.Group();
     const body = new THREE.Group();
@@ -154,6 +184,12 @@ const Cars = (() => {
     car.userData.model = model;
     car.userData.heroRig = rig.wheels.some((w) => w.userData.hero);
     car.userData.roll = 0;
+    const steerWheel = root.getObjectByName("Steering_Wheel") || root.getObjectByName("steering_wheel");
+    if (steerWheel) {
+      steerWheel.userData.restZ = steerWheel.rotation.z;
+      car.userData.steerWheel = steerWheel;
+    }
+    addBrakeLights(car);
     if (opts.lights) addHeadlights(car);
     return car;
   }
@@ -178,31 +214,51 @@ const Cars = (() => {
       pitch: 0,
       roll: 0,
       wheelSpin: 0,
+      bob: 0,
+      rpm: 0,
+      gear: "N",
+      braking: false,
     };
+  }
+
+  function gearLabel(speed) {
+    const kmh = Math.abs(speed) * 3.6;
+    if (speed < -0.4) return "R";
+    if (kmh < 3) return "N";
+    if (kmh < 28) return "1";
+    if (kmh < 52) return "2";
+    if (kmh < 82) return "3";
+    if (kmh < 118) return "4";
+    if (kmh < 155) return "5";
+    return "6";
   }
 
   function applyInput(p, input, dt, onRoad) {
     const spec = p.spec;
-    const maxF = 32 * spec.speed;
-    const maxR = 11;
-    const accel = 28 * spec.accel;
-    const brake = 32;
-    const drag = onRoad ? 0.48 : 1.25;
-    const grip = (onRoad ? 9.2 : 3.4) * spec.grip;
+    const maxF = 34 * spec.speed;
+    const maxR = 11.5;
+    const accel = 30 * spec.accel;
+    const brake = 36;
+    const drag = onRoad ? 0.42 : 1.18;
+    const grip = (onRoad ? 10.4 : 3.6) * spec.grip;
     const prev = p.speed;
+    const throttle = input.throttle != null ? input.throttle : (input.up ? 1 : 0);
+    const reverse = input.reverse != null ? input.reverse : (input.down ? 1 : 0);
 
-    if (input.up) p.speed += accel * dt;
-    if (input.down) p.speed -= (p.speed > 0.4 ? brake : accel * 0.7) * dt;
-    if (!input.up && !input.down) p.speed *= Math.pow(0.16, dt * drag);
-    if (input.brake) p.speed *= Math.pow(0.035, dt);
+    if (throttle > 0.04) p.speed += accel * throttle * dt;
+    if (reverse > 0.04) p.speed -= (p.speed > 0.4 ? brake * reverse : accel * 0.72 * reverse) * dt;
+    if (throttle < 0.04 && reverse < 0.04) p.speed *= Math.pow(0.18, dt * drag);
+    if (input.brake) p.speed *= Math.pow(0.028, dt);
     p.speed = Math.max(-maxR, Math.min(maxF, p.speed));
 
-    const steerTarget = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-    p.steer += (steerTarget - p.steer) * Math.min(1, dt * 8.5);
+    let steerTarget = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    if (input.steerAnalog != null && Math.abs(input.steerAnalog) > 0.06) steerTarget = -input.steerAnalog;
+    const high = Math.min(1, Math.abs(p.speed) / maxF);
+    p.steer += (steerTarget - p.steer) * Math.min(1, dt * (11.2 - high * 4.4));
 
-    const speedFactor = Math.min(1, Math.abs(p.speed) / 8);
-    const turn = p.steer * (input.brake ? 2.5 : 1.75) * speedFactor * Math.sign(p.speed || 1);
-    p.heading += turn * dt * (0.92 + (1 - Math.min(1, Math.abs(p.speed) / maxF)) * 0.38);
+    const speedFactor = Math.min(1, Math.abs(p.speed) / 7.2);
+    const turn = p.steer * (input.brake ? 2.35 : 1.62) * speedFactor * Math.sign(p.speed || 1);
+    p.heading += turn * dt * (1.02 + (1 - high) * 0.42);
 
     const fx = Math.sin(p.heading);
     const fz = Math.cos(p.heading);
@@ -212,9 +268,14 @@ const Cars = (() => {
     p.z += p.vz * dt;
 
     const accelNow = (p.speed - prev) / Math.max(dt, 0.001);
-    p.pitch += ((-accelNow * 0.012) - p.pitch) * Math.min(1, dt * 8);
-    p.roll += ((-p.steer * Math.min(0.09, Math.abs(p.speed) * 0.0045)) - p.roll) * Math.min(1, dt * 8);
+    p.pitch += ((-accelNow * 0.016) - p.pitch) * Math.min(1, dt * 9);
+    p.roll += ((-p.steer * Math.min(0.11, Math.abs(p.speed) * 0.0052)) - p.roll) * Math.min(1, dt * 9);
+    p.bob += dt * (7.5 + Math.abs(p.speed) * 0.55);
+    p.y = Math.sin(p.bob) * Math.min(0.028, Math.abs(p.speed) * 0.0016);
     p.wheelSpin += p.speed * dt * 2.55;
+    p.braking = reverse > 0.08 || !!input.brake || p.speed < -0.3;
+    p.gear = gearLabel(p.speed);
+    p.rpm = Math.min(1, (Math.abs(p.speed) / maxF) * 0.72 + throttle * 0.28 + (p.gear === "N" ? 0.08 : 0));
     if (p.invuln > 0) p.invuln -= dt;
   }
 
@@ -247,11 +308,25 @@ const Cars = (() => {
       mesh.userData.body.rotation.z = p.roll;
       mesh.userData.body.rotation.x = p.pitch;
     }
+    if (mesh.userData.steerWheel) {
+      mesh.userData.steerWheel.rotation.z = (mesh.userData.steerWheel.userData.restZ || 0) + p.steer * 0.85;
+    }
+    setBrakeLights(mesh, !!p.braking);
   }
 
   function setHeadlights(mesh, on) {
     (mesh.userData.lights || []).forEach((l) => {
-      l.intensity = on ? 10 : 0;
+      l.intensity = on ? 16 : 0;
+    });
+    (mesh.userData.headGlow || []).forEach((g) => {
+      g.material.opacity = on ? 0.85 : 0;
+    });
+  }
+
+  function setBrakeLights(mesh, on) {
+    (mesh.userData.brakeLights || []).forEach((m) => {
+      m.material.emissiveIntensity = on ? 2.4 : 0.18;
+      m.material.color.set(on ? 0xff2a22 : 0x3a0808);
     });
   }
 
@@ -259,5 +334,5 @@ const Cars = (() => {
     return LIST.find((c) => c.id === id) || LIST[0];
   }
 
-  return { LIST, TRAFFIC, createMesh, trafficMesh, createPhysics, applyInput, syncMesh, spinRig, setHeadlights, byId };
+  return { LIST, TRAFFIC, createMesh, trafficMesh, createPhysics, applyInput, syncMesh, spinRig, setHeadlights, setBrakeLights, byId, gearLabel };
 })();

@@ -230,6 +230,47 @@ const UI = (() => {
     $("sfx-val").textContent = $("set-sfx").value;
     $("set-quality").value = s.quality;
     $("set-shadows").checked = !!s.shadows;
+    if ($("set-haptics")) $("set-haptics").checked = s.haptics !== false;
+    if ($("set-fps")) $("set-fps").checked = !!s.showFps;
+  }
+
+  function drawDial(speed, rpm) {
+    const c = $("hud-dial");
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    const w = c.width, h = c.height, cx = w / 2, cy = h / 2 + 8;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(243,239,230,0.16)";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, Math.PI * 0.75, Math.PI * 2.25);
+    ctx.stroke();
+    const t = Math.max(0, Math.min(1, speed / 220));
+    ctx.strokeStyle = t > 0.82 ? "#c4534a" : "#d4a054";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, Math.PI * 0.75, Math.PI * 0.75 + t * Math.PI * 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(243,239,230,0.35)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 11; i++) {
+      const a = Math.PI * 0.75 + (i / 11) * Math.PI * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66);
+      ctx.lineTo(cx + Math.cos(a) * 74, cy + Math.sin(a) * 74);
+      ctx.stroke();
+    }
+    const needle = Math.PI * 0.75 + Math.max(0, Math.min(1, rpm || t)) * Math.PI * 1.5;
+    ctx.strokeStyle = "#f3efe6";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(needle) * 58, cy + Math.sin(needle) * 58);
+    ctx.stroke();
+    ctx.fillStyle = "#d4a054";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function openBriefing(n) {
@@ -336,6 +377,8 @@ const UI = (() => {
     });
     $("set-quality").onchange = () => Save.setSettings({ quality: $("set-quality").value });
     $("set-shadows").onchange = () => Save.setSettings({ shadows: $("set-shadows").checked });
+    if ($("set-haptics")) $("set-haptics").onchange = () => Save.setSettings({ haptics: $("set-haptics").checked });
+    if ($("set-fps")) $("set-fps").onchange = () => Save.setSettings({ showFps: $("set-fps").checked });
     $("btn-reset-progress").onclick = () => {
       if (!Save.active()) { toast("No active profile"); return; }
       ask("Reset progress", "Stars, unlocks, and credits for this driver will be cleared.", () => {
@@ -369,11 +412,22 @@ const UI = (() => {
       $("hud-gear").textContent = ev.gear;
       $("hud-obj").textContent = ev.obj;
       $("hud-nitro").style.width = ev.nitro * 100 + "%";
+      $("hud-nitro").style.background = ev.nitro < 0.35 ? "#c4534a" : "";
       const bar = $("hud-speed-bar");
       if (bar) bar.style.width = Math.min(100, ev.speed / 2.2) + "%";
+      drawDial(ev.speed, ev.rpm);
+      const fpsEl = $("hud-fps");
+      if (fpsEl) {
+        fpsEl.classList.toggle("hidden", !ev.showFps);
+        if (ev.showFps) fpsEl.textContent = Math.round(ev.fps || 0) + " FPS";
+      }
+      $("hud").classList.toggle("hurt", ev.nitro < 0.35);
     }
     if (ev.type === "msg") {
       $("hud-msg").textContent = ev.text;
+      $("hud-msg").classList.remove("pop");
+      void $("hud-msg").offsetWidth;
+      $("hud-msg").classList.add("pop");
       setTimeout(() => { if ($("hud-msg").textContent === ev.text) $("hud-msg").textContent = ""; }, 1400);
     }
     if (ev.type === "count") {

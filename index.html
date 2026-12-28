@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=live3" />
+  <link rel="stylesheet" href="css/style.css?v=live4" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%230b0c0e'/><path d='M12 38 L24 22 H40 L52 38 Z' fill='%23d4a054'/><circle cx='22' cy='40' r='4.5' fill='%23f3efe6'/><circle cx='42' cy='40' r='4.5' fill='%23f3efe6'/></svg>" />
 </head>
 <body>
@@ -79,6 +79,7 @@
           <span><kbd>WASD</kbd> Drive</span>
           <span><kbd>Space</kbd> Handbrake</span>
           <span><kbd>Esc</kbd> Pause</span>
+          <span>Gamepad ready</span>
         </footer>
         <p class="credit">Car models by vinish.dev, CC BY 4.0, recoloured</p>
         <p class="install-hint" id="install-hint">On iPhone: Share, then Add to Home Screen.</p>
@@ -179,11 +180,14 @@
             </select>
           </label>
           <label class="check"><input type="checkbox" id="set-shadows" /> Dynamic shadows</label>
+          <label class="check"><input type="checkbox" id="set-haptics" /> Haptics and rumble</label>
+          <label class="check"><input type="checkbox" id="set-fps" /> Show frame rate</label>
         </div>
         <div class="controls-card">
           <h3>Controls</h3>
           <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive</p>
           <p><kbd>Space</kbd> handbrake · <kbd>Esc</kbd> pause</p>
+          <p>Gamepad: stick steer, triggers throttle and brake, Start to pause</p>
         </div>
         <button class="btn btn-danger" id="btn-reset-progress">Reset current profile progress</button>
       </div>
@@ -221,16 +225,20 @@
       </div>
       <div class="hud-bottom">
         <div class="speedo">
-          <div class="speed-num" id="hud-speed">0</div>
-          <div class="speed-meta">
-            <span class="speed-unit">km/h</span>
-            <span class="gear" id="hud-gear">D</span>
+          <canvas id="hud-dial" width="220" height="220"></canvas>
+          <div class="speed-readout">
+            <div class="speed-num" id="hud-speed">0</div>
+            <div class="speed-meta">
+              <span class="speed-unit">km/h</span>
+              <span class="gear" id="hud-gear">N</span>
+            </div>
           </div>
           <div class="speed-track"><span id="hud-speed-bar"></span></div>
         </div>
         <div class="hud-right">
-          <div class="nitro-label">Boost</div>
+          <div class="nitro-label">Integrity</div>
           <div class="nitro-bar"><span id="hud-nitro"></span></div>
+          <div class="hud-fps hidden" id="hud-fps">60 FPS</div>
           <div class="hud-msg" id="hud-msg"></div>
         </div>
       </div>

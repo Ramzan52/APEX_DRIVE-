@@ -8,7 +8,8 @@ const Game = (() => {
   let running = false;
   let paused = false;
   let mode = "menu";
-  let input = { up: false, down: false, left: false, right: false, brake: false };
+  let input = { up: false, down: false, left: false, right: false, brake: false, steerAnalog: 0, throttle: null, reverse: null };
+  let keys = { up: false, down: false, left: false, right: false, brake: false };
   let timeLeft = 0;
   let elapsed = 0;
   let cpIndex = 0;
@@ -25,6 +26,13 @@ const Game = (() => {
   let renderPass = null;
   let bloomPass = null;
   let smaaPass = null;
+  let pixelScale = 1;
+  let fpsAcc = 0;
+  let fpsN = 0;
+  let fpsShown = 60;
+  let lastPadPause = false;
+  let lastSlipHaptic = 0;
+  let camLook = new THREE.Vector3();
   const mobile = !!window.APEX_MOBILE;
 
   function resize() {
@@ -48,7 +56,7 @@ const Game = (() => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.16;
     renderer.useLegacyLights = false;
     window.GameRenderer = renderer;
     clock = new THREE.Clock();
@@ -65,7 +73,7 @@ const Game = (() => {
     composer = new FX.EffectComposer(renderer);
     renderPass = new FX.RenderPass(menuScene, menuCam);
     composer.addPass(renderPass);
-    bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.5, 0.82);
+    bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.55, 0.78);
     composer.addPass(bloomPass);
     smaaPass = new FX.SMAAPass(window.innerWidth, window.innerHeight);
     composer.addPass(smaaPass);
@@ -94,22 +102,25 @@ const Game = (() => {
     menuScene = new THREE.Scene();
     if (window.Assets && Assets.ready) Assets.applySky(menuScene, renderer, "golden-hour", false);
     else menuScene.background = new THREE.Color(0x1a120c);
-    menuScene.fog = new THREE.Fog(0x2a1c12, 28, 90);
-    menuScene.add(new THREE.HemisphereLight(0xffe0b8, 0x1a2233, 1.7));
-    menuScene.add(new THREE.AmbientLight(0xfff1dd, 0.72));
-    const key = new THREE.DirectionalLight(0xffd2a1, 4.1);
-    key.position.set(-8, 10, 6);
+    menuScene.fog = new THREE.FogExp2(0x1a120c, 0.018);
+    menuScene.add(new THREE.HemisphereLight(0xffe0b8, 0x121820, 1.15));
+    menuScene.add(new THREE.AmbientLight(0xfff1dd, 0.38));
+    const key = new THREE.DirectionalLight(0xffd2a1, 4.8);
+    key.position.set(-8, 11, 6);
     key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 30;
     menuScene.add(key);
-    const rim = new THREE.PointLight(0xff8a3d, 2.4, 30);
-    rim.position.set(-6, 3, -4);
+    const rim = new THREE.PointLight(0xff8a3d, 3.2, 26);
+    rim.position.set(-6, 2.4, -4);
     menuScene.add(rim);
-    const cyan = new THREE.PointLight(0x88c8ff, 1.6, 28);
-    cyan.position.set(5, 2, 4);
+    const cyan = new THREE.PointLight(0x88c8ff, 1.9, 24);
+    cyan.position.set(5, 1.8, 4);
     menuScene.add(cyan);
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(18, 64),
-      new THREE.MeshStandardMaterial({ color: 0x1a1d22, metalness: 0.72, roughness: 0.18, envMapIntensity: 1.2 })
+      new THREE.MeshStandardMaterial({ color: 0x12151a, metalness: 0.86, roughness: 0.12, envMapIntensity: 1.45 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -146,8 +157,10 @@ const Game = (() => {
   async function startLevel(n) {
     quality = Save.settings().quality;
     applyPost(quality);
+    pixelScale = 1;
     renderer.shadowMap.enabled = Save.settings().shadows && quality !== "low";
-    renderer.setPixelRatio(quality === "high" ? Math.min(devicePixelRatio, mobile ? 1.35 : 2) : quality === "medium" ? Math.min(devicePixelRatio, 1.25) : 1);
+    applyPixelRatio();
+    renderer.toneMappingExposure = 1.16;
     if (window.Assets && Assets.background) {
       try { await Assets.background; } catch (e) {}
     }
@@ -162,6 +175,8 @@ const Game = (() => {
       VFX.attach(scene);
       VFX.startWeather(level.theme, quality);
     }
+    renderer.toneMappingExposure = level.theme.night ? 0.96 : 1.12;
+    AudioSys.setAmbience(level.theme.night || level.theme.skyMap === "storm-clouds" || level.theme.skyMap === "overcast" ? "rain" : level.theme.skyMap === "snowy-overcast" ? "snow" : "none");
 
     const profile = Save.active();
     const spec = Cars.byId(profile ? profile.selectedCar : "coupe");
@@ -233,6 +248,7 @@ const Game = (() => {
       cp.mesh.material.emissive.set(0x9cba86);
       cpIndex++;
       AudioSys.checkpoint();
+      haptic(16);
       if (onHud) onHud({ type: "msg", text: "CHECKPOINT " + cpIndex + "/" + world.checkpoints.length });
     }
   }
@@ -267,9 +283,13 @@ const Game = (() => {
     if (hit && phys.invuln <= 0) {
       phys.crashes++;
       phys.invuln = 0.85;
-      shake = 0.35;
+      shake = 0.48;
       AudioSys.crash();
-      if (window.VFX) VFX.sparks(phys.x, phys.z);
+      haptic(28);
+      if (window.VFX) {
+        VFX.sparks(phys.x, phys.z);
+        VFX.flash(0.55);
+      }
       if (onHud) onHud({ type: "msg", text: "CONTACT" });
     }
     if (world.kind === "parking") {
@@ -291,28 +311,102 @@ const Game = (() => {
     }
   }
 
+  function haptic(ms) {
+    if (!Save.settings().haptics) return;
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+    const pads = navigator.getGamepads && navigator.getGamepads();
+    const pad = pads && pads[0];
+    if (pad && pad.vibrationActuator && pad.vibrationActuator.playEffect) {
+      pad.vibrationActuator.playEffect("dual-rumble", {
+        duration: Array.isArray(ms) ? ms[0] : ms,
+        strongMagnitude: 0.55,
+        weakMagnitude: 0.28,
+      }).catch(() => {});
+    }
+  }
+
+  function applyPixelRatio() {
+    const base = quality === "high" ? Math.min(devicePixelRatio, mobile ? 1.35 : 2) : quality === "medium" ? Math.min(devicePixelRatio, 1.25) : 1;
+    renderer.setPixelRatio(Math.max(0.75, base * pixelScale));
+    resize();
+  }
+
+  function governFps(dt) {
+    fpsAcc += 1 / Math.max(dt, 0.001);
+    fpsN++;
+    if (fpsN < 40) return;
+    fpsShown = fpsAcc / fpsN;
+    fpsAcc = 0;
+    fpsN = 0;
+    if (fpsShown < 42 && pixelScale > 0.72) {
+      pixelScale = Math.max(0.72, pixelScale - 0.08);
+      applyPixelRatio();
+    } else if (fpsShown > 57 && pixelScale < 1) {
+      pixelScale = Math.min(1, pixelScale + 0.04);
+      applyPixelRatio();
+    }
+  }
+
+  function pollPad() {
+    const pads = navigator.getGamepads && navigator.getGamepads();
+    const pad = pads && pads[0];
+    input.left = keys.left;
+    input.right = keys.right;
+    input.up = keys.up;
+    input.down = keys.down;
+    input.brake = keys.brake;
+    input.steerAnalog = 0;
+    input.throttle = keys.up ? 1 : 0;
+    input.reverse = keys.down ? 1 : 0;
+    if (!pad) return;
+    const ax = pad.axes[0] || 0;
+    const rt = pad.buttons[7] ? pad.buttons[7].value : 0;
+    const lt = pad.buttons[6] ? pad.buttons[6].value : 0;
+    if (Math.abs(ax) > 0.08) input.steerAnalog = ax;
+    input.left = keys.left || ax < -0.22 || !!(pad.buttons[14] && pad.buttons[14].pressed);
+    input.right = keys.right || ax > 0.22 || !!(pad.buttons[15] && pad.buttons[15].pressed);
+    const padThrottle = rt > 0.08 ? rt : ((pad.buttons[0] && pad.buttons[0].pressed) || (pad.axes[1] || 0) < -0.25 ? 1 : 0);
+    const padReverse = lt > 0.08 ? lt : ((pad.buttons[1] && pad.buttons[1].pressed) || (pad.axes[1] || 0) > 0.3 ? 1 : 0);
+    input.throttle = Math.max(input.throttle, padThrottle);
+    input.reverse = Math.max(input.reverse, padReverse);
+    input.up = input.throttle > 0.08;
+    input.down = input.reverse > 0.08;
+    input.brake = keys.brake || !!(pad.buttons[2] && pad.buttons[2].pressed) || !!(pad.buttons[5] && pad.buttons[5].pressed);
+    const pauseBtn = !!(pad.buttons[9] && pad.buttons[9].pressed);
+    if (pauseBtn && !lastPadPause && mode === "play") {
+      paused = !paused;
+      if (onHud) onHud({ type: paused ? "pause" : "resume" });
+    }
+    lastPadPause = pauseBtn;
+  }
+
   function updateCamera(dt) {
     const spd = Math.abs(phys.speed);
-    const back = 7.2 + Math.min(2.8, spd * 0.07);
-    const height = 2.35 + Math.min(1.2, spd * 0.028);
-    const tx = phys.x - Math.sin(phys.heading) * back;
-    const tz = phys.z - Math.cos(phys.heading) * back;
-    camPos.x += (tx - camPos.x) * Math.min(1, dt * 4.2);
-    camPos.y += (height - camPos.y) * Math.min(1, dt * 4.2);
-    camPos.z += (tz - camPos.z) * Math.min(1, dt * 4.2);
+    const cinematic = countdown > 0;
+    const back = cinematic ? 5.4 : 6.6 + Math.min(3.4, spd * 0.085);
+    const height = cinematic ? 1.55 : 2.15 + Math.min(1.35, spd * 0.03);
+    const side = phys.steer * Math.min(0.85, spd * 0.03);
+    const tx = phys.x - Math.sin(phys.heading) * back + Math.cos(phys.heading) * side;
+    const tz = phys.z - Math.cos(phys.heading) * back - Math.sin(phys.heading) * side;
+    const follow = cinematic ? 2.4 : 5.4;
+    camPos.x += (tx - camPos.x) * Math.min(1, dt * follow);
+    camPos.y += (height - camPos.y) * Math.min(1, dt * follow);
+    camPos.z += (tz - camPos.z) * Math.min(1, dt * follow);
     camera.position.copy(camPos);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
-      camera.position.y += (Math.random() - 0.5) * shake * 0.5;
-      shake = Math.max(0, shake - dt * 1.4);
+      camera.position.y += (Math.random() - 0.5) * shake * 0.45;
+      shake = Math.max(0, shake - dt * 1.55);
     }
-    camera.lookAt(
-      phys.x + Math.sin(phys.heading) * 6.2,
-      0.85,
-      phys.z + Math.cos(phys.heading) * 6.2
+    const lookAhead = cinematic ? 3.2 : 7.4 + Math.min(6, spd * 0.12);
+    camLook.set(
+      phys.x + Math.sin(phys.heading) * lookAhead,
+      0.78 + phys.pitch * 0.4,
+      phys.z + Math.cos(phys.heading) * lookAhead
     );
-    const targetFov = 56 + Math.min(16, spd * 0.38);
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3);
+    camera.lookAt(camLook);
+    const targetFov = cinematic ? 48 : 54 + Math.min(18, spd * 0.42);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.4);
     camera.updateProjectionMatrix();
     World.followSun(world, phys.x, phys.z);
   }
@@ -351,15 +445,21 @@ const Game = (() => {
 
   function tick() {
     requestAnimationFrame(tick);
-    const dt = Math.min(0.033, clock.getDelta());
+    const rawDt = clock.getDelta();
+    const dt = Math.min(0.033, rawDt);
+    governFps(rawDt);
+    pollPad();
 
     if (mode === "menu" || mode === "ui") {
-      showroomAngle += dt * 0.35;
-      if (menuCar) menuCar.rotation.y = showroomAngle;
-      menuCam.position.x = Math.sin(showroomAngle * 0.28) * 9.3;
-      menuCam.position.y = 1.9;
-      menuCam.position.z = Math.cos(showroomAngle * 0.28) * 9.3;
-      menuCam.lookAt(window.innerWidth < 980 ? 0.35 : -1.45, 0.5, 0);
+      showroomAngle += dt * 0.28;
+      if (menuCar) {
+        menuCar.rotation.y = showroomAngle;
+        if (menuCar.userData.body) menuCar.userData.body.position.y = Math.sin(showroomAngle * 1.6) * 0.012;
+      }
+      menuCam.position.x = Math.sin(showroomAngle * 0.24) * 8.8;
+      menuCam.position.y = 1.62 + Math.sin(showroomAngle * 0.5) * 0.08;
+      menuCam.position.z = Math.cos(showroomAngle * 0.24) * 8.8;
+      menuCam.lookAt(window.innerWidth < 980 ? 0.2 : -1.55, window.innerWidth < 980 ? 1.55 : 0.48, 0);
       if (window.VFX) VFX.clearOverlay();
       renderFrame(menuScene, menuCam);
       return;
@@ -398,7 +498,11 @@ const Game = (() => {
           VFX.pulseWorld(world, elapsed);
           VFX.update(dt, camera.position, Math.abs(phys.speed) * 3.6);
         }
-        AudioSys.setEngine(phys.speed, input.up ? 1 : 0, { slip });
+        AudioSys.setEngine(phys.speed, input.throttle != null ? input.throttle : (input.up ? 1 : 0), { slip });
+        if (slip > 0.45 && Math.abs(phys.speed) > 8 && elapsed - lastSlipHaptic > 0.2) {
+          haptic(12);
+          lastSlipHaptic = elapsed;
+        }
         if (timeLeft <= 0) fail("TIME UP");
         if (phys.crashes >= 12) fail("TOO MUCH DAMAGE");
         if (!running) return;
@@ -411,9 +515,12 @@ const Game = (() => {
           speed: Math.abs(phys.speed) * 3.6,
           timeLeft,
           elapsed,
-          gear: phys.speed < -0.4 ? "R" : "D",
+          gear: phys.gear || (phys.speed < -0.4 ? "R" : "D"),
+          rpm: phys.rpm || 0,
           obj: level.type === "parking" ? "PARK" : raceDone ? "PARK" : "CP " + cpIndex + "/" + world.checkpoints.length,
           nitro: Math.max(0, 1 - phys.crashes / 12),
+          fps: fpsShown,
+          showFps: !!Save.settings().showFps,
         });
       }
     } else if (phys) {
@@ -432,18 +539,19 @@ const Game = (() => {
       Space: "brake",
     };
     window.addEventListener("keydown", (e) => {
-      if (map[e.code]) { input[map[e.code]] = true; e.preventDefault(); }
+      if (map[e.code]) { keys[map[e.code]] = true; e.preventDefault(); }
     });
     window.addEventListener("keyup", (e) => {
-      if (map[e.code]) input[map[e.code]] = false;
+      if (map[e.code]) keys[map[e.code]] = false;
     });
     document.querySelectorAll("#touch [data-key]").forEach((btn) => {
       const k = btn.dataset.key;
       const key = k === "up" ? "up" : k === "down" ? "down" : k === "left" ? "left" : k === "right" ? "right" : "brake";
       const on = (v) => (e) => {
         e.preventDefault();
-        input[key] = v;
+        keys[key] = v;
         btn.classList.toggle("held", v);
+        if (v) haptic(10);
       };
       btn.addEventListener("pointerdown", on(true));
       btn.addEventListener("pointerup", on(false));

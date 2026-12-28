@@ -39,32 +39,44 @@ const World = (() => {
   }
 
   function addLights(scene, theme, quality) {
-    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x0b1018 : 0x3d4a32, theme.night ? 0.72 : 0.7);
+    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x0b1018 : 0x3d4a32, theme.night ? 0.58 : 0.82);
     scene.add(hemi);
-    scene.add(new THREE.AmbientLight(theme.night ? 0x4a5d7a : 0xffffff, theme.night ? 0.3 : 0.12));
-    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 0.85 : 1.85);
+    scene.add(new THREE.AmbientLight(theme.night ? 0x4a5d7a : 0xfff6ea, theme.night ? 0.22 : 0.16));
+    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 0.7 : 2.35);
     const dir = theme.sunDir || [0.35, 0.85, 0.25];
     sun.position.set(dir[0] * 80, dir[1] * 80, dir[2] * 80);
     sun.castShadow = quality !== "low";
     if (sun.castShadow) {
-      sun.shadow.mapSize.set(quality === "high" ? 2048 : 1024, quality === "high" ? 2048 : 1024);
-      sun.shadow.camera.left = -70;
-      sun.shadow.camera.right = 70;
-      sun.shadow.camera.top = 70;
-      sun.shadow.camera.bottom = -70;
-      sun.shadow.camera.near = 8;
-      sun.shadow.camera.far = 220;
-      sun.shadow.bias = -0.00025;
+      const map = quality === "high" ? 2048 : 1024;
+      sun.shadow.mapSize.set(map, map);
+      sun.shadow.camera.left = -42;
+      sun.shadow.camera.right = 42;
+      sun.shadow.camera.top = 42;
+      sun.shadow.camera.bottom = -42;
+      sun.shadow.camera.near = 6;
+      sun.shadow.camera.far = 160;
+      sun.shadow.bias = -0.00018;
+      sun.shadow.normalBias = 0.035;
+      sun.shadow.radius = quality === "high" ? 2.4 : 1.4;
     }
     scene.add(sun);
     scene.add(sun.target);
-    return { sun, hemi };
+    const fill = new THREE.DirectionalLight(theme.night ? 0x6f86b8 : 0x9eb6d4, theme.night ? 0.28 : 0.42);
+    fill.position.set(-dir[0] * 40, 28, -dir[2] * 40);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.35 : 0.55);
+    rim.position.set(-dir[2] * 36, 16, dir[0] * 36);
+    scene.add(rim);
+    return { sun, hemi, fill, rim, sunDir: dir };
   }
 
+  let wetRoads = false;
+
   function applyAtmosphere(scene, theme, renderer) {
+    wetRoads = !!(theme.night || theme.skyMap === "storm-clouds" || theme.skyMap === "overcast" || theme.skyMap === "snowy-overcast");
     if (window.Assets && Assets.ready) Assets.applySky(scene, renderer, theme.skyMap, theme.night);
     else scene.background = new THREE.Color(theme.sky);
-    scene.fog = new THREE.Fog(theme.fog, theme.night ? 55 : 90, theme.night ? 210 : 280);
+    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0072 : 0.0034);
   }
 
   function ground(scene, theme, size) {
@@ -177,8 +189,15 @@ const World = (() => {
   }
 
   function asphaltMat(rx, ry) {
-    if (window.Assets && Assets.ready) return Assets.makeAsphaltMaterial(rx, ry);
-    return new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.62, metalness: 0.12, side: THREE.DoubleSide });
+    const mat = window.Assets && Assets.ready
+      ? Assets.makeAsphaltMaterial(rx, ry)
+      : new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.62, metalness: 0.12, side: THREE.DoubleSide });
+    if (wetRoads) {
+      mat.roughness = 0.26;
+      mat.metalness = 0.46;
+      mat.envMapIntensity = 1.55;
+    }
+    return mat;
   }
 
   function buildRoad(scene, samples, width, theme) {
@@ -396,6 +415,9 @@ const World = (() => {
       start: { x: start.x, z: start.z, heading },
       parking: null,
       sun: lights.sun,
+      fill: lights.fill,
+      rim: lights.rim,
+      sunDir: lights.sunDir,
       night: theme.night,
     };
   }
@@ -526,6 +548,9 @@ const World = (() => {
         parallel: level.parallel, reverse: level.reversePark,
       },
       sun: lights.sun,
+      fill: lights.fill,
+      rim: lights.rim,
+      sunDir: lights.sunDir,
       night: theme.night,
     };
   }
@@ -753,10 +778,12 @@ const World = (() => {
 
   function followSun(world, x, z) {
     if (!world || !world.sun) return;
+    const dir = world.sunDir || [0.35, 0.85, 0.25];
     world.sun.target.position.set(x, 0, z);
+    world.sun.position.set(x + dir[0] * 70, dir[1] * 70, z + dir[2] * 70);
     world.sun.target.updateMatrixWorld();
-    const dir = world.sun.position.clone().sub(world.sun.target.position);
-    if (dir.length() < 1) return;
+    if (world.fill) world.fill.position.set(x - dir[0] * 28, 22, z - dir[2] * 28);
+    if (world.rim) world.rim.position.set(x - dir[2] * 26, 12, z + dir[0] * 26);
   }
 
   return { build, onRoad, hitObstacle, resolveCollisions, updateTraffic, parkedOk, closestOnSamples, followSun };
