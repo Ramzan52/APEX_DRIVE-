@@ -39,32 +39,32 @@ const World = (() => {
   }
 
   function addLights(scene, theme, quality) {
-    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x121826 : 0x3d4a32, theme.night ? 0.94 : 0.82);
+    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x10151f : 0x3a4630, theme.night ? 0.9 : 0.74);
     scene.add(hemi);
-    scene.add(new THREE.AmbientLight(theme.night ? 0x5a6e92 : 0xfff6ea, theme.night ? 0.42 : 0.16));
-    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 1.18 : 2.35);
+    scene.add(new THREE.AmbientLight(theme.night ? 0x536684 : 0xfff4e4, theme.night ? 0.38 : 0.12));
+    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 1.22 : 2.62);
     const dir = theme.sunDir || [0.35, 0.85, 0.25];
     sun.position.set(dir[0] * 80, dir[1] * 80, dir[2] * 80);
     sun.castShadow = quality !== "low";
     if (sun.castShadow) {
       const map = quality === "high" ? 2048 : 1024;
       sun.shadow.mapSize.set(map, map);
-      sun.shadow.camera.left = -42;
-      sun.shadow.camera.right = 42;
-      sun.shadow.camera.top = 42;
-      sun.shadow.camera.bottom = -42;
-      sun.shadow.camera.near = 6;
-      sun.shadow.camera.far = 160;
-      sun.shadow.bias = -0.00018;
-      sun.shadow.normalBias = 0.035;
-      sun.shadow.radius = quality === "high" ? 2.4 : 1.4;
+      sun.shadow.camera.left = -34;
+      sun.shadow.camera.right = 34;
+      sun.shadow.camera.top = 34;
+      sun.shadow.camera.bottom = -34;
+      sun.shadow.camera.near = 4;
+      sun.shadow.camera.far = 140;
+      sun.shadow.bias = -0.00022;
+      sun.shadow.normalBias = 0.028;
+      sun.shadow.radius = quality === "high" ? 3.1 : 1.8;
     }
     scene.add(sun);
     scene.add(sun.target);
-    const fill = new THREE.DirectionalLight(theme.night ? 0x7f96c4 : 0x9eb6d4, theme.night ? 0.38 : 0.42);
+    const fill = new THREE.DirectionalLight(theme.night ? 0x7f96c4 : 0xa8bdd4, theme.night ? 0.34 : 0.36);
     fill.position.set(-dir[0] * 40, 28, -dir[2] * 40);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.42 : 0.55);
+    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.4 : 0.62);
     rim.position.set(-dir[2] * 36, 16, dir[0] * 36);
     scene.add(rim);
     return { sun, hemi, fill, rim, sunDir: dir };
@@ -76,7 +76,7 @@ const World = (() => {
     wetRoads = !!(theme.night || theme.skyMap === "storm-clouds" || theme.skyMap === "overcast" || theme.skyMap === "snowy-overcast");
     if (window.Assets && Assets.ready) Assets.applySky(scene, renderer, theme.skyMap, theme.night);
     else scene.background = new THREE.Color(theme.sky);
-    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0054 : 0.0034);
+    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0051 : 0.0031);
   }
 
   function ground(scene, theme, size) {
@@ -229,9 +229,9 @@ const World = (() => {
     scene.add(road);
 
     const shoulder = new THREE.MeshStandardMaterial({
-      color: theme.night ? 0x1a1d22 : 0x3a3f36,
-      roughness: 0.92,
-      metalness: 0.04,
+      color: theme.night ? 0x1c1a16 : theme.skyMap === "desert-haze" ? 0x8a7044 : 0x4a4638,
+      roughness: 0.96,
+      metalness: 0.03,
     });
     scene.add(buildRibbon(samples, width + 2.4, 0, 0.012, shoulder));
 
@@ -455,13 +455,15 @@ const World = (() => {
     for (let i = 0; i < level.traffic; i++) {
       const mesh = Cars.trafficMesh(i + 3);
       scene.add(mesh);
-      traffic.push({
+      const car = {
         mesh,
-        t: 0.18 + rng() * 0.7,
+        t: 0.3 + rng() * 0.52,
         speed: 0.018 + rng() * 0.02 + level.difficulty * 0.01,
         lane: (rng() - 0.5) * (width * 0.35),
-      });
+      };
+      traffic.push(car);
     }
+    traffic.forEach((car) => placeTraffic({ curve }, car));
 
     const start = samples[8];
     const next = samples[14];
@@ -497,7 +499,7 @@ const World = (() => {
     lotTex.repeat.set(10, 8);
     const lot = new THREE.Mesh(
       new THREE.PlaneGeometry(70, 50),
-      asphaltMat(16, 12)
+      asphaltMat(22, 16)
     );
     lot.rotation.x = -Math.PI / 2;
     lot.position.y = 0.02;
@@ -586,6 +588,14 @@ const World = (() => {
       scene.add(b);
       const scale = b.scale && b.scale.x ? b.scale.x : 1;
       blockers.push({ x: b.position.x, z: b.position.z, r: 8.5 + scale * 5.5 });
+    }
+    for (let x = -32; x <= 32; x += 8) {
+      blockers.push({ x, z: -25, r: 2.8 });
+      blockers.push({ x, z: 25, r: 2.8 });
+    }
+    for (let z = -20; z <= 20; z += 8) {
+      blockers.push({ x: -35, z, r: 2.8 });
+      blockers.push({ x: 35, z, r: 2.8 });
     }
 
     for (let i = 0; i < 6; i++) {
@@ -818,16 +828,21 @@ const World = (() => {
     return resolveCollisions(world, { x, z, heading: 0, radius, speed: 0, vx: 0, vz: 0 });
   }
 
+  function placeTraffic(world, t) {
+    const p = world.curve.getPointAt(t.t);
+    const tan = world.curve.getTangentAt(t.t);
+    const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+    t.mesh.position.set(p.x + side.x * t.lane, Math.sin(t.t * 40) * 0.012, p.z + side.z * t.lane);
+    t.mesh.rotation.y = Math.atan2(tan.x, tan.z);
+  }
+
   function updateTraffic(world, dt) {
     if (!world.curve) return;
     world.traffic.forEach((t) => {
       t.t = (t.t + t.speed * dt) % 1;
-      const p = world.curve.getPointAt(t.t);
-      const tan = world.curve.getTangentAt(t.t);
-      const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-      t.mesh.position.set(p.x + side.x * t.lane, 0, p.z + side.z * t.lane);
-      t.mesh.rotation.y = Math.atan2(tan.x, tan.z);
+      placeTraffic(world, t);
       Cars.spinRig(t.mesh, 12 + t.speed * 180, 0, dt);
+      if (t.mesh.userData.body) t.mesh.userData.body.rotation.z = Math.sin(t.t * 28) * 0.012;
     });
   }
 

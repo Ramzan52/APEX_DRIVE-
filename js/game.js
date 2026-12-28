@@ -32,6 +32,7 @@ const Game = (() => {
   let fpsShown = 60;
   let lastPadPause = false;
   let lastSlipHaptic = 0;
+  let lastGearHud = "N";
   let camLook = new THREE.Vector3();
   let camHeading = 0;
   const mobile = !!window.APEX_MOBILE;
@@ -172,11 +173,14 @@ const Game = (() => {
     shake = 0;
     level = Levels.get(n);
     world = World.build(scene, level, quality);
+    World.updateTraffic(world, 0);
+    window.__apexWorld = world;
     if (window.VFX) {
       VFX.attach(scene);
       VFX.startWeather(level.theme, quality);
     }
-    renderer.toneMappingExposure = level.theme.night ? 1.18 : 1.14;
+    const dusk = level.theme.skyMap === "golden-hour" || level.theme.skyMap === "dusk";
+    renderer.toneMappingExposure = level.theme.night ? 1.16 : dusk ? 1.1 : 1.12;
     AudioSys.setAmbience(level.theme.night || level.theme.skyMap === "storm-clouds" || level.theme.skyMap === "overcast" ? "rain" : level.theme.skyMap === "snowy-overcast" ? "snow" : "none");
 
     const profile = Save.active();
@@ -189,6 +193,7 @@ const Game = (() => {
     phys.x = world.start.x;
     phys.z = world.start.z;
     phys.heading = world.start.heading;
+    phys.invuln = 1.8;
     Cars.syncMesh(carMesh, phys, 0);
 
     timeLeft = level.timeLimit;
@@ -197,6 +202,7 @@ const Game = (() => {
     raceDone = level.type === "parking";
     parkHold = 0;
     countdown = 3.2;
+    lastGearHud = "N";
     paused = false;
     running = true;
     mode = "play";
@@ -263,7 +269,7 @@ const Game = (() => {
       }
       cpIndex++;
       AudioSys.checkpoint();
-      haptic(16);
+      haptic([12, 24, 18]);
       if (onHud) onHud({ type: "msg", text: "CHECKPOINT " + cpIndex + "/" + world.checkpoints.length });
     }
   }
@@ -298,9 +304,9 @@ const Game = (() => {
     if (hit && phys.invuln <= 0) {
       phys.crashes++;
       phys.invuln = 0.85;
-      shake = 0.48;
+      shake = 0.52;
       AudioSys.crash();
-      haptic(28);
+      haptic([18, 28, 36]);
       if (window.VFX) {
         VFX.sparks(phys.x, phys.z);
         VFX.flash(0.55);
@@ -398,13 +404,14 @@ const Game = (() => {
   function updateCamera(dt) {
     const spd = Math.abs(phys.speed);
     const cinematic = countdown > 0;
+    const reversing = phys.speed < -0.55;
     let deltaH = phys.heading - camHeading;
     while (deltaH > Math.PI) deltaH -= Math.PI * 2;
     while (deltaH < -Math.PI) deltaH += Math.PI * 2;
-    camHeading += deltaH * Math.min(1, dt * 7.5);
-    const back = cinematic ? 6.4 : 8.05 + Math.min(3.0, spd * 0.072);
-    const height = cinematic ? 2.05 : 2.58 + Math.min(0.95, spd * 0.022);
-    const side = phys.steer * Math.min(0.7, spd * 0.026);
+    camHeading += deltaH * Math.min(1, dt * 7.8);
+    const back = reversing ? -6.6 : cinematic ? 6.4 : 8.05 + Math.min(3.0, spd * 0.072);
+    const height = cinematic ? 2.05 : 2.52 + Math.min(0.95, spd * 0.022);
+    const side = phys.steer * Math.min(0.78, spd * 0.028);
     const tx = phys.x - Math.sin(camHeading) * back + Math.cos(camHeading) * side;
     const tz = phys.z - Math.cos(camHeading) * back - Math.sin(camHeading) * side;
     const follow = cinematic ? 2.6 : 8.8;
@@ -418,11 +425,11 @@ const Game = (() => {
       camera.position.y += (Math.random() - 0.5) * shake * 0.45;
       shake = Math.max(0, shake - dt * 1.55);
     }
-    const lookAhead = cinematic ? 3.4 : 5.6 + Math.min(5.2, spd * 0.1);
+    const lookAhead = reversing ? -5.4 : cinematic ? 3.4 : 5.6 + Math.min(5.2, spd * 0.1);
     camLook.set(
-      phys.x + Math.sin(camHeading) * lookAhead,
-      0.92 + phys.pitch * 0.35,
-      phys.z + Math.cos(camHeading) * lookAhead
+      phys.x + Math.sin(camHeading) * lookAhead + Math.cos(camHeading) * phys.steer * 1.35,
+      0.9 + phys.pitch * 0.4,
+      phys.z + Math.cos(camHeading) * lookAhead - Math.sin(camHeading) * phys.steer * 1.35
     );
     camera.lookAt(camLook);
     camera.rotateZ(-phys.steer * Math.min(0.055, 0.018 + spd * 0.0014));
@@ -465,6 +472,12 @@ const Game = (() => {
       ctx.fillStyle = "#d4a054";
       ctx.fillRect((world.parking.x - phys.x) * scale * 0.55 - 3, (world.parking.z - phys.z) * scale * 0.55 - 3, 6, 6);
     }
+    (world.checkpoints || []).forEach((cp, i) => {
+      ctx.fillStyle = i === cpIndex ? "#d4a054" : cp.hit ? "rgba(156,186,134,0.8)" : "rgba(243,239,230,0.45)";
+      ctx.beginPath();
+      ctx.arc((cp.x - phys.x) * scale * 0.55, (cp.z - phys.z) * scale * 0.55, i === cpIndex ? 3.4 : 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
     ctx.restore();
     ctx.fillStyle = "#f3efe6";
     ctx.beginPath();
@@ -478,7 +491,7 @@ const Game = (() => {
   function tick() {
     requestAnimationFrame(tick);
     const rawDt = clock.getDelta();
-    const dt = Math.min(0.033, rawDt);
+    const dt = Math.min(0.05, rawDt);
     governFps(rawDt);
     pollPad();
 
@@ -513,13 +526,17 @@ const Game = (() => {
         timeLeft -= dt;
         const road = World.onRoad(world, phys.x, phys.z);
         Cars.applyInput(phys, input, dt, road);
-        collide();
         World.updateTraffic(world, dt);
+        collide();
         Cars.syncMesh(carMesh, phys, dt);
+        if (phys.gear !== lastGearHud) {
+          if (lastGearHud !== "N" && phys.gear !== "N") haptic(8);
+          lastGearHud = phys.gear;
+        }
         updateCheckpoints();
         if (!raceDone) updateRaceFinish();
         updateParking(dt);
-        const slip = (input.brake ? 0.8 : 0) + Math.abs(phys.steer) * Math.min(1, Math.abs(phys.speed) / 16) * 0.7 + (road ? 0 : 0.35);
+        const slip = Math.max(phys.slip || 0, (input.brake ? 0.55 : 0) + (road ? 0 : 0.35));
         if (window.VFX) {
           if (slip > 0.35 && Math.abs(phys.speed) > 4) {
             VFX.smoke(phys.x, phys.z, phys.heading);
@@ -530,10 +547,18 @@ const Game = (() => {
           VFX.pulseWorld(world, elapsed);
           VFX.update(dt, camera.position, Math.abs(phys.speed) * 3.6);
         }
-        AudioSys.setEngine(phys.speed, input.throttle != null ? input.throttle : (input.up ? 1 : 0), { slip });
+        AudioSys.setEngine(phys.speed, phys.throttle || 0, { slip, braking: !!phys.braking, onRoad: road });
         if (slip > 0.45 && Math.abs(phys.speed) > 8 && elapsed - lastSlipHaptic > 0.2) {
           haptic(12);
           lastSlipHaptic = elapsed;
+        }
+        if (!road && Math.abs(phys.speed) > 4 && elapsed - lastSlipHaptic > 0.28) {
+          haptic(8);
+          lastSlipHaptic = elapsed;
+        }
+        if (world.parking && (level.type === "parking" || raceDone)) {
+          const dist = Math.hypot(phys.x - world.parking.x, phys.z - world.parking.z);
+          if (dist < 8 && dist > 1.4 && Math.floor(elapsed * 4) !== Math.floor((elapsed - dt) * 4)) AudioSys.parkTick();
         }
         if (timeLeft <= 0) fail("TIME UP");
         if (phys.crashes >= 12) fail("TOO MUCH DAMAGE");
@@ -549,6 +574,7 @@ const Game = (() => {
           elapsed,
           gear: phys.gear || (phys.speed < -0.4 ? "R" : "D"),
           rpm: phys.rpm || 0,
+          slip: phys.slip || 0,
           obj: level.type === "parking" ? "PARK" : raceDone ? "PARK" : "CP " + cpIndex + "/" + world.checkpoints.length,
           nitro: Math.max(0, 1 - phys.crashes / 12),
           progress: world.checkpoints.length

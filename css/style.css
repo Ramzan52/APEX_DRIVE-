@@ -321,7 +321,12 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .hud-top { top: calc(18px + env(safe-area-inset-top)); align-items: flex-start; }
 .hud-bottom { bottom: calc(20px + env(safe-area-inset-bottom)); align-items: flex-end; justify-content: space-between; }
 .hud.touch-on .hud-bottom { bottom: calc(118px + env(safe-area-inset-bottom)); }
-.hud-block { min-width: 72px; }
+.hud-block {
+  min-width: 72px; padding: 8px 10px 7px;
+  background: rgba(11,12,14,0.38);
+  border: 1px solid rgba(243,239,230,0.08);
+  backdrop-filter: blur(10px);
+}
 .hud-label, .nitro-label {
   color: var(--muted); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
 }
@@ -362,13 +367,20 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   background: rgba(255,255,255,0.12); overflow: hidden;
 }
 .speed-track span, .nitro-bar span { display: block; height: 100%; width: 0; background: var(--accent); }
-.hud-right { text-align: right; margin-right: 164px; }
+.hud-right {
+  text-align: right; margin-right: 164px;
+  padding: 10px 12px;
+  background: rgba(11,12,14,0.34);
+  border: 1px solid rgba(243,239,230,0.08);
+  backdrop-filter: blur(10px);
+}
 body.touch-controls .hud-right { margin-right: 0; }
 .hud-right .nitro-bar { margin-left: auto; }
 .hud-msg { margin-top: 8px; color: var(--accent); font-weight: 600; min-height: 20px; font-size: 13px; }
 .countdown {
   position: absolute; inset: 0; display: grid; place-items: center;
-  font-family: var(--display); font-size: 120px; color: var(--ink);
+  font-family: var(--display); font-size: 132px; color: var(--ink);
+  letter-spacing: 0.08em; text-shadow: 0 10px 40px rgba(0,0,0,0.55);
   pointer-events: none; animation: pop .35s ease;
 }
 
@@ -382,7 +394,7 @@ body.touch-controls .hud-right { margin-right: 0; }
   display: flex; justify-content: space-between; pointer-events: none; z-index: 9;
 }
 .touch button {
-  pointer-events: auto; width: 72px; height: 72px; border-radius: 50%; margin: 5px;
+  pointer-events: auto; width: 76px; height: 76px; border-radius: 50%; margin: 5px;
   border: 1px solid var(--line-strong); background: rgba(11,12,14,.78); color: white; font-size: 22px;
   touch-action: none; backdrop-filter: blur(10px);
   box-shadow: 0 10px 24px rgba(0,0,0,0.28);

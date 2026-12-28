@@ -124,7 +124,8 @@ const Assets = {
       pmrem.dispose();
     }
     scene.environment = this.envMaps[skyName] || null;
-    scene.environmentIntensity = night ? 0.82 : 1.28;
+    const dusk = skyName === "golden-hour" || skyName === "dusk";
+    scene.environmentIntensity = night ? 0.78 : dusk ? 1.18 : 1.34;
   },
 
   makeAsphaltMaterial(repeatX, repeatY) {
@@ -146,9 +147,10 @@ const Assets = {
       map,
       normalMap,
       roughnessMap,
-      roughness: 0.64,
-      metalness: 0.22,
-      envMapIntensity: 1.12,
+      color: 0x9aa0a6,
+      roughness: 0.7,
+      metalness: 0.16,
+      envMapIntensity: 1.05,
       side: THREE.DoubleSide,
     });
   },
@@ -168,7 +170,7 @@ const Assets = {
       map,
       normalMap,
       roughnessMap,
-      color: theme.night ? 0x6a8458 : 0x86b85c,
+      color: theme.night ? 0x5d734c : 0x7aa85a,
       roughness: 1,
       metalness: 0.02,
     });

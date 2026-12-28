@@ -1,7 +1,8 @@
 const AudioSys = (() => {
   let ctx = null;
   let musicGain, sfxGain, engineGain, engineFilter, engineOscA, engineOscB, engineOscC, noiseSrc, noiseGain;
-  let screechGain, windGain, rainGain, musicTimer = null;
+  let screechGain, windGain, rainGain, tireGain, brakeGain, offGain, musicTimer = null;
+  let screechSrc, windSrc, rainSrc, tireSrc, brakeSrc, offSrc;
   let musicStep = 0;
   let nextNote = 0;
   let lastGear = 1;
@@ -125,7 +126,7 @@ const AudioSys = (() => {
     if (engineOscA) return;
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = "lowpass";
-    engineFilter.frequency.value = 980;
+    engineFilter.frequency.value = 860;
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0001;
     engineOscA = ctx.createOscillator();
@@ -146,15 +147,27 @@ const AudioSys = (() => {
     engineOscB.start();
     engineOscC.start();
 
-    const rumble = makeNoise(2, "bandpass", 380, 0.0001);
+    const rumble = makeNoise(2, "bandpass", 340, 0.0001);
     noiseSrc = rumble.src;
     noiseGain = rumble.gain;
     const screech = makeNoise(1.4, "highpass", 1900, 0.0001);
+    screechSrc = screech.src;
     screechGain = screech.gain;
     const wind = makeNoise(2, "lowpass", 640, 0.0001);
+    windSrc = wind.src;
     windGain = wind.gain;
     const rain = makeNoise(2.2, "bandpass", 2400, 0.0001);
+    rainSrc = rain.src;
     rainGain = rain.gain;
+    const tire = makeNoise(1.8, "bandpass", 720, 0.0001);
+    tireSrc = tire.src;
+    tireGain = tire.gain;
+    const brake = makeNoise(1.2, "highpass", 2400, 0.0001);
+    brakeSrc = brake.src;
+    brakeGain = brake.gain;
+    const off = makeNoise(1.6, "lowpass", 280, 0.0001);
+    offSrc = off.src;
+    offGain = off.gain;
     lastGear = 1;
   }
 
@@ -175,33 +188,37 @@ const AudioSys = (() => {
     extras = extras || {};
     const gear = gearFromSpeed(speed);
     if (gear !== lastGear && gear > 0) {
-      beep(160 + gear * 36, 0.05, "triangle", 0.045);
-      beep(90, 0.04, "sine", 0.03);
+      beep(118 + gear * 28, 0.06, "triangle", 0.05);
+      beep(64, 0.05, "sine", 0.04);
+      burst(180, 0.05, 0.06);
       lastGear = gear;
     }
     const rpmBand = gear <= 1 ? 0 : (Math.abs(speed) * 3.6) % 34;
-    const rpm = 48 + Math.abs(speed) * 4.6 + throttle * 28 + rpmBand * 0.55 + gear * 3;
-    engineOscA.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.035);
-    engineOscB.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.035);
-    engineOscC.frequency.setTargetAtTime(rpm * 2.02, ctx.currentTime, 0.04);
-    engineFilter.frequency.setTargetAtTime(620 + Math.abs(speed) * 32 + throttle * 520, ctx.currentTime, 0.05);
-    engineGain.gain.setTargetAtTime(0.03 + Math.min(0.1, Math.abs(speed) * 0.0034) + throttle * 0.035, ctx.currentTime, 0.06);
-    if (noiseGain) noiseGain.gain.setTargetAtTime(0.012 + throttle * 0.034 + Math.min(0.03, Math.abs(speed) * 0.0011), ctx.currentTime, 0.08);
-    if (windGain) windGain.gain.setTargetAtTime(Math.min(0.06, Math.abs(speed) * 0.002), ctx.currentTime, 0.1);
+    const rpm = 44 + Math.abs(speed) * 4.8 + throttle * 32 + rpmBand * 0.62 + gear * 3.4;
+    engineOscA.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.03);
+    engineOscB.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.03);
+    engineOscC.frequency.setTargetAtTime(rpm * 2.04, ctx.currentTime, 0.035);
+    engineFilter.frequency.setTargetAtTime(540 + Math.abs(speed) * 34 + throttle * 560, ctx.currentTime, 0.05);
+    engineGain.gain.setTargetAtTime(0.028 + Math.min(0.11, Math.abs(speed) * 0.0036) + throttle * 0.038, ctx.currentTime, 0.05);
+    if (noiseGain) noiseGain.gain.setTargetAtTime(0.01 + throttle * 0.036 + Math.min(0.032, Math.abs(speed) * 0.0012), ctx.currentTime, 0.08);
+    if (windGain) windGain.gain.setTargetAtTime(Math.min(0.07, Math.abs(speed) * 0.0022), ctx.currentTime, 0.1);
+    if (tireGain) tireGain.gain.setTargetAtTime(Math.min(0.05, Math.abs(speed) * 0.0018) * (extras.onRoad === false ? 0.4 : 1), ctx.currentTime, 0.08);
+    if (offGain) offGain.gain.setTargetAtTime(extras.onRoad === false ? Math.min(0.07, 0.02 + Math.abs(speed) * 0.002) : 0.0001, ctx.currentTime, 0.08);
+    if (brakeGain) brakeGain.gain.setTargetAtTime(extras.braking && Math.abs(speed) > 4 ? Math.min(0.05, Math.abs(speed) * 0.0016) : 0.0001, ctx.currentTime, 0.05);
     if (screechGain) {
       const slip = extras.slip || 0;
-      screechGain.gain.setTargetAtTime(slip > 0.15 ? Math.min(0.09, slip * 0.08) : 0.0001, ctx.currentTime, 0.05);
+      screechGain.gain.setTargetAtTime(slip > 0.18 ? Math.min(0.1, slip * 0.09) : 0.0001, ctx.currentTime, 0.05);
     }
     if (rainGain) rainGain.gain.setTargetAtTime(ambience === "rain" ? 0.045 : ambience === "snow" ? 0.012 : 0.0001, ctx.currentTime, 0.2);
   }
 
   function stopEngine() {
-    [engineOscA, engineOscB, engineOscC, noiseSrc].forEach((n) => {
+    [engineOscA, engineOscB, engineOscC, noiseSrc, screechSrc, windSrc, rainSrc, tireSrc, brakeSrc, offSrc].forEach((n) => {
       if (!n) return;
       try { n.stop(); } catch (e) {}
     });
-    engineOscA = engineOscB = engineOscC = noiseSrc = null;
-    rainGain = null;
+    engineOscA = engineOscB = engineOscC = noiseSrc = screechSrc = windSrc = rainSrc = tireSrc = brakeSrc = offSrc = null;
+    rainGain = tireGain = brakeGain = offGain = screechGain = windGain = null;
   }
 
   function burst(freq, dur, gain) {
@@ -236,7 +253,8 @@ const AudioSys = (() => {
     gearFromSpeed,
     click() { ensure(); beep(720, 0.06, "triangle", 0.06); beep(420, 0.05, "sine", 0.03); },
     checkpoint() { ensure(); beep(880, 0.1, "triangle", 0.14); beep(1320, 0.16, "sine", 0.1); },
-    crash() { ensure(); burst(240, 0.32, 0.32); beep(62, 0.22, "sawtooth", 0.18); beep(140, 0.1, "square", 0.08); },
+    crash() { ensure(); burst(220, 0.36, 0.34); burst(90, 0.18, 0.16); beep(58, 0.24, "sawtooth", 0.18); beep(140, 0.1, "square", 0.08); },
+    parkTick() { ensure(); beep(980, 0.04, "sine", 0.05); },
     win() {
       ensure();
       [392, 523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.24, "triangle", 0.15), i * 95));
