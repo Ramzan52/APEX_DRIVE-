@@ -49,7 +49,7 @@ kbd {
 }
 body.touch-controls #minimap {
   right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(118px + env(safe-area-inset-bottom));
+  bottom: calc(248px + env(safe-area-inset-bottom));
 }
 
 .loader {
@@ -312,10 +312,10 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 
 .hud {
   position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(11,12,14,0.34), transparent 20%, transparent 76%, rgba(11,12,14,0.38));
+  background: linear-gradient(180deg, rgba(11,12,14,0.56), transparent 24%, transparent 74%, rgba(11,12,14,0.5));
 }
 .hud-label, .hud-value, .speed-num, .speed-unit, .gear, .nitro-label, .hud-msg {
-  text-shadow: 0 2px 12px rgba(0,0,0,0.72);
+  text-shadow: 0 2px 14px rgba(0,0,0,0.9);
 }
 .hud-top, .hud-bottom { position: absolute; left: 22px; right: 22px; display: flex; gap: 18px; }
 .hud-top { top: calc(18px + env(safe-area-inset-top)); align-items: flex-start; }
@@ -362,7 +362,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   background: rgba(255,255,255,0.12); overflow: hidden;
 }
 .speed-track span, .nitro-bar span { display: block; height: 100%; width: 0; background: var(--accent); }
-.hud-right { text-align: right; }
+.hud-right { text-align: right; margin-right: 164px; }
+body.touch-controls .hud-right { margin-right: 0; }
 .hud-right .nitro-bar { margin-left: auto; }
 .hud-msg { margin-top: 8px; color: var(--accent); font-weight: 600; min-height: 20px; font-size: 13px; }
 .countdown {
@@ -435,7 +436,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   }
   .car-card { grid-template-columns: 96px 1fr; }
   .car-card img { width: 96px; height: 58px; }
-  #minimap { width: 108px; height: 108px; right: calc(14px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); }
+  #minimap { width: 108px; height: 108px; right: calc(14px + env(safe-area-inset-right)); bottom: calc(228px + env(safe-area-inset-bottom)); }
+  .hud-right { margin-right: 0; }
   .hud-bottom { bottom: calc(118px + env(safe-area-inset-bottom)); }
   .menu-shell { padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
   .speed-num { font-size: 48px; }

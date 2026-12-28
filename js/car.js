@@ -137,9 +137,12 @@ const Cars = (() => {
     glowL.position.set(-0.58, 0.52, 2.02);
     const glowR = glowL.clone();
     glowR.position.x = 0.58;
-    car.add(left, left.target, right, right.target, glowL, glowR);
+    const fill = new THREE.PointLight(0xfff1c4, 0, 18);
+    fill.position.set(0, 0.55, 5.4);
+    car.add(left, left.target, right, right.target, glowL, glowR, fill);
     car.userData.lights = [left, right];
     car.userData.headGlow = [glowL, glowR];
+    car.userData.headFill = fill;
   }
 
   function glowSprite(color, size) {
@@ -372,6 +375,7 @@ const Cars = (() => {
     (mesh.userData.headGlow || []).forEach((g) => {
       g.material.opacity = on ? 0.9 : 0;
     });
+    if (mesh.userData.headFill) mesh.userData.headFill.intensity = on ? 2.4 : 0;
     (mesh.userData.beams || []).forEach((b) => {
       b.material.opacity = on ? 0.42 : 0;
     });
@@ -389,9 +393,9 @@ const Cars = (() => {
       m.material.color.set(on ? 0xff2a22 : 0x4a1010);
     });
     (mesh.userData.brakeGlow || []).forEach((g) => {
-      g.material.opacity = on ? 0.55 : 0.16;
+      g.material.opacity = on ? 0.48 : 0.08;
     });
-    if (mesh.userData.brakeLamp) mesh.userData.brakeLamp.intensity = on ? 1.15 : 0.18;
+    if (mesh.userData.brakeLamp) mesh.userData.brakeLamp.intensity = on ? 0.95 : 0.04;
   }
 
   function byId(id) {
