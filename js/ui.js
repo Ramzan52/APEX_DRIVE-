@@ -67,6 +67,8 @@ const UI = (() => {
     const playing = name === "play" || name === "pause";
     const coarse = window.APEX_MOBILE || touchUsed || (window.matchMedia && matchMedia("(pointer: coarse)").matches);
     Game.showTouch(playing && coarse);
+    document.body.classList.toggle("touch-controls", playing && coarse);
+    $("hud").classList.toggle("touch-on", playing && coarse);
     const rotate = document.getElementById("rotate-hint");
     if (rotate) rotate.classList.toggle("hidden", !(playing && coarse && window.innerHeight > window.innerWidth));
     if (name === "play") Game.setMode("play");
@@ -240,7 +242,11 @@ const UI = (() => {
     const ctx = c.getContext("2d");
     const w = c.width, h = c.height, cx = w / 2, cy = h / 2 + 8;
     ctx.clearRect(0, 0, w, h);
-    ctx.strokeStyle = "rgba(243,239,230,0.16)";
+    ctx.fillStyle = "rgba(8,9,11,0.42)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 86, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(243,239,230,0.22)";
     ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.arc(cx, cy, 78, Math.PI * 0.75, Math.PI * 2.25);
@@ -253,12 +259,17 @@ const UI = (() => {
     ctx.stroke();
     ctx.strokeStyle = "rgba(243,239,230,0.35)";
     ctx.lineWidth = 2;
+    ctx.fillStyle = "rgba(243,239,230,0.55)";
+    ctx.font = "600 11px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     for (let i = 0; i <= 11; i++) {
       const a = Math.PI * 0.75 + (i / 11) * Math.PI * 1.5;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66);
       ctx.lineTo(cx + Math.cos(a) * 74, cy + Math.sin(a) * 74);
       ctx.stroke();
+      if (i % 2 === 0) ctx.fillText(String(i * 20), cx + Math.cos(a) * 54, cy + Math.sin(a) * 54);
     }
     const needle = Math.PI * 0.75 + Math.max(0, Math.min(1, rpm || t)) * Math.PI * 1.5;
     ctx.strokeStyle = "#f3efe6";
@@ -409,8 +420,10 @@ const UI = (() => {
     if (ev.type === "tick") {
       $("hud-speed").textContent = Math.round(ev.speed);
       $("hud-time").textContent = formatTime(ev.timeLeft);
+      $("hud-time").classList.toggle("urgent", ev.timeLeft < 10);
       $("hud-gear").textContent = ev.gear;
       $("hud-obj").textContent = ev.obj;
+      if ($("hud-progress")) $("hud-progress").style.width = Math.round((ev.progress || 0) * 100) + "%";
       $("hud-nitro").style.width = ev.nitro * 100 + "%";
       $("hud-nitro").style.background = ev.nitro < 0.35 ? "#c4534a" : "";
       const bar = $("hud-speed-bar");

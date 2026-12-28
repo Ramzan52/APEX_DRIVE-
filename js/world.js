@@ -39,10 +39,10 @@ const World = (() => {
   }
 
   function addLights(scene, theme, quality) {
-    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x0b1018 : 0x3d4a32, theme.night ? 0.58 : 0.82);
+    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x121826 : 0x3d4a32, theme.night ? 0.94 : 0.82);
     scene.add(hemi);
-    scene.add(new THREE.AmbientLight(theme.night ? 0x4a5d7a : 0xfff6ea, theme.night ? 0.22 : 0.16));
-    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 0.7 : 2.35);
+    scene.add(new THREE.AmbientLight(theme.night ? 0x5a6e92 : 0xfff6ea, theme.night ? 0.42 : 0.16));
+    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 1.18 : 2.35);
     const dir = theme.sunDir || [0.35, 0.85, 0.25];
     sun.position.set(dir[0] * 80, dir[1] * 80, dir[2] * 80);
     sun.castShadow = quality !== "low";
@@ -61,10 +61,10 @@ const World = (() => {
     }
     scene.add(sun);
     scene.add(sun.target);
-    const fill = new THREE.DirectionalLight(theme.night ? 0x6f86b8 : 0x9eb6d4, theme.night ? 0.28 : 0.42);
+    const fill = new THREE.DirectionalLight(theme.night ? 0x7f96c4 : 0x9eb6d4, theme.night ? 0.38 : 0.42);
     fill.position.set(-dir[0] * 40, 28, -dir[2] * 40);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.35 : 0.55);
+    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.42 : 0.55);
     rim.position.set(-dir[2] * 36, 16, dir[0] * 36);
     scene.add(rim);
     return { sun, hemi, fill, rim, sunDir: dir };
@@ -76,7 +76,7 @@ const World = (() => {
     wetRoads = !!(theme.night || theme.skyMap === "storm-clouds" || theme.skyMap === "overcast" || theme.skyMap === "snowy-overcast");
     if (window.Assets && Assets.ready) Assets.applySky(scene, renderer, theme.skyMap, theme.night);
     else scene.background = new THREE.Color(theme.sky);
-    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0072 : 0.0034);
+    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0054 : 0.0034);
   }
 
   function ground(scene, theme, size) {
@@ -228,31 +228,71 @@ const World = (() => {
     road.receiveShadow = true;
     scene.add(road);
 
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0xb9b3a6, roughness: 0.85 });
-    for (let i = 0; i < samples.length - 1; i += 2) {
-      const p = samples[i];
-      const n = samples[(i + 1) % samples.length].clone().sub(p);
-      const side = new THREE.Vector3(-n.z, 0, n.x).normalize();
-      const yaw = Math.atan2(n.x, n.z);
-      [-1, 1].forEach((dir) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 2.1), curbMat);
-        curb.position.set(p.x + side.x * dir * (width * 0.52), 0.06, p.z + side.z * dir * (width * 0.52));
-        curb.rotation.y = yaw;
-        curb.receiveShadow = true;
-        scene.add(curb);
-      });
-    }
+    const shoulder = new THREE.MeshStandardMaterial({
+      color: theme.night ? 0x1a1d22 : 0x3a3f36,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
+    scene.add(buildRibbon(samples, width + 2.4, 0, 0.012, shoulder));
 
-    const lineMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.45, emissive: theme.night ? 0x222222 : 0x000000 });
-    for (let i = 0; i < samples.length - 1; i += 3) {
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xcfc8ba, roughness: 0.78, metalness: 0.06 });
+    scene.add(buildRibbon(samples, 0.34, width * 0.52, 0.07, curbMat));
+    scene.add(buildRibbon(samples, 0.34, -width * 0.52, 0.07, curbMat));
+
+    const edgeMat = new THREE.MeshStandardMaterial({
+      color: 0xf3efe4,
+      roughness: 0.38,
+      emissive: theme.night ? 0x4a4334 : 0x000000,
+      emissiveIntensity: theme.night ? 0.55 : 0,
+    });
+    scene.add(buildRibbon(samples, 0.12, width * 0.46, 0.058, edgeMat));
+    scene.add(buildRibbon(samples, 0.12, -width * 0.46, 0.058, edgeMat));
+
+    const lineMat = new THREE.MeshStandardMaterial({
+      color: 0xf7f2e4,
+      roughness: 0.4,
+      emissive: theme.night ? 0x3a3428 : 0x000000,
+      emissiveIntensity: theme.night ? 0.42 : 0,
+    });
+    for (let i = 0; i < samples.length - 1; i += 4) {
       const p = samples[i];
-      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 1.5), lineMat);
-      mark.position.set(p.x, 0.055, p.z);
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 1.85), lineMat);
+      mark.position.set(p.x, 0.058, p.z);
       const nxt = samples[Math.min(samples.length - 1, i + 1)];
-      mark.lookAt(nxt.x, 0.055, nxt.z);
+      mark.lookAt(nxt.x, 0.058, nxt.z);
       scene.add(mark);
     }
     return road;
+  }
+
+  function buildRibbon(samples, ribbonWidth, offset, y, mat) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    let dist = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const p = samples[i];
+      if (i > 0) dist += p.distanceTo(samples[i - 1]);
+      const n = samples[Math.min(samples.length - 1, i + 1)].clone().sub(samples[Math.max(0, i - 1)]);
+      const side = new THREE.Vector3(-n.z, 0, n.x).normalize();
+      const mid = p.clone().addScaledVector(side, offset);
+      const l = mid.clone().addScaledVector(side, ribbonWidth / 2);
+      const r = mid.clone().addScaledVector(side, -ribbonWidth / 2);
+      positions.push(l.x, y, l.z, r.x, y, r.z);
+      uvs.push(0, dist / 4, 1, dist / 4);
+      if (i < samples.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   function closestOnSamples(samples, x, z) {
@@ -305,7 +345,7 @@ const World = (() => {
       post.rotation.y = Math.atan2(-side.x * dir, -side.z * dir);
       scene.add(post);
       if (theme.night) {
-        const light = new THREE.PointLight(0xffe2b0, 1.6, 22);
+        const light = new THREE.PointLight(0xffe2b0, 3.4, 34);
         light.position.set(post.position.x, 7.2, post.position.z);
         scene.add(light);
       }
@@ -344,35 +384,59 @@ const World = (() => {
     for (let i = 0; i < cpCount; i++) {
       const idx = Math.floor(((i + 1) / (cpCount + 1)) * (samples.length - 1));
       const p = samples[idx];
-      const gate = new THREE.Mesh(
-        new THREE.TorusGeometry(width * 0.42, 0.12, 10, 28),
-        new THREE.MeshStandardMaterial({ color: 0xd4a054, emissive: 0xd4a054, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25 })
-      );
-      gate.position.set(p.x, 2.2, p.z);
       const nxt = samples[Math.min(samples.length - 1, idx + 2)];
-      gate.lookAt(nxt.x, 2.2, nxt.z);
-      scene.add(gate);
-      checkpoints.push({ x: p.x, z: p.z, r: width * 0.7, mesh: gate, hit: false });
+      const gateR = Math.min(2.28, width * 0.3);
+      const gateMat = new THREE.MeshStandardMaterial({
+        color: 0xd4a054, emissive: 0xd4a054, emissiveIntensity: 0.82, metalness: 0.45, roughness: 0.22,
+      });
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(p.x, 0, p.z);
+      gateGroup.lookAt(nxt.x, 0, nxt.z);
+      const gate = new THREE.Mesh(new THREE.TorusGeometry(gateR, 0.048, 10, 40), gateMat);
+      gate.position.y = 1.92;
+      gateGroup.add(gate);
+      [-1, 1].forEach((dir) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.92, 8), gateMat);
+        post.position.set(dir * gateR, 0.96, 0);
+        gateGroup.add(post);
+      });
+      scene.add(gateGroup);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(width * 0.13, width * 0.19, 36),
+        new THREE.MeshStandardMaterial({
+          color: 0xd4a054, emissive: 0xc4923e, emissiveIntensity: 0.55,
+          transparent: true, opacity: 0.42, side: THREE.DoubleSide,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.x, 0.07, p.z);
+      scene.add(ring);
+      checkpoints.push({ x: p.x, z: p.z, r: width * 0.7, mesh: gate, ring, gate: gateGroup, hit: false });
     }
 
     const finish = samples[0];
     const finishNext = samples[2];
     const finishMesh = new THREE.Mesh(
       new THREE.BoxGeometry(width * 0.92, 0.06, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0xf4f4f4, emissive: 0x111111 })
+      new THREE.MeshStandardMaterial({ map: checkerTex(), roughness: 0.45, metalness: 0.08 })
     );
     finishMesh.position.set(finish.x, 0.06, finish.z);
     finishMesh.rotation.y = Math.atan2(finishNext.x - finish.x, finishNext.z - finish.z);
     scene.add(finishMesh);
 
+    let maxR = 0;
+    samples.forEach((p) => { maxR = Math.max(maxR, Math.hypot(p.x, p.z)); });
+    const blockers = [];
     const bCount = quality === "low" ? 14 : 24;
     for (let i = 0; i < bCount; i++) {
       const b = building(rng, theme);
-      const a = rng() * Math.PI * 2;
-      const r = 62 + rng() * 52;
+      const a = (i / bCount) * Math.PI * 2 + rng() * 0.18;
+      const r = maxR + 42 + rng() * 38;
       b.position.x = Math.cos(a) * r;
       b.position.z = Math.sin(a) * r;
       scene.add(b);
+      const scale = b.scale && b.scale.x ? b.scale.x : 1;
+      blockers.push({ x: b.position.x, z: b.position.z, r: 8.5 + scale * 5.5 });
     }
 
     for (let i = 0; i < level.obstacles; i++) {
@@ -393,7 +457,7 @@ const World = (() => {
       scene.add(mesh);
       traffic.push({
         mesh,
-        t: rng(),
+        t: 0.18 + rng() * 0.7,
         speed: 0.018 + rng() * 0.02 + level.difficulty * 0.01,
         lane: (rng() - 0.5) * (width * 0.35),
       });
@@ -414,6 +478,7 @@ const World = (() => {
       finish: { x: finish.x, z: finish.z, r: width * 0.7 },
       start: { x: start.x, z: start.z, heading },
       parking: null,
+      blockers,
       sun: lights.sun,
       fill: lights.fill,
       rim: lights.rim,
@@ -477,6 +542,7 @@ const World = (() => {
     bay.rotation.z = level.parallel ? Math.PI / 2 : 0;
     bay.position.set(targetX, 0.04, targetZ);
     scene.add(bay);
+    addBayMarkers(scene, targetX, targetZ, bayW, bayD, level.parallel ? Math.PI / 2 : 0);
 
     const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
     for (let i = 0; i < 9; i++) {
@@ -513,17 +579,20 @@ const World = (() => {
       obstacles.push({ type: "circle", x: c.position.x, z: c.position.z, r: 0.5 });
     }
 
+    const blockers = [];
     for (let i = 0; i < 8; i++) {
       const b = building(rng, theme);
-      b.position.set(-50 + i * 14, 0, -42 - rng() * 8);
+      b.position.set(-50 + i * 14, 0, -46 - rng() * 8);
       scene.add(b);
+      const scale = b.scale && b.scale.x ? b.scale.x : 1;
+      blockers.push({ x: b.position.x, z: b.position.z, r: 8.5 + scale * 5.5 });
     }
 
     for (let i = 0; i < 6; i++) {
       const post = lamp();
       post.position.set(-24 + i * 10, 0, -22.6);
       scene.add(post);
-      const lampLight = new THREE.PointLight(0xfff1c9, theme.night ? 1.6 : 0.25, 18);
+      const lampLight = new THREE.PointLight(0xfff1c9, theme.night ? 2.4 : 0.25, 22);
       lampLight.position.set(-24 + i * 10, 7.1, -22.6);
       scene.add(lampLight);
     }
@@ -547,6 +616,7 @@ const World = (() => {
         x: targetX, z: targetZ, w: bayW, d: bayD, heading, mesh: bay,
         parallel: level.parallel, reverse: level.reversePark,
       },
+      blockers,
       sun: lights.sun,
       fill: lights.fill,
       rim: lights.rim,
@@ -588,6 +658,7 @@ const World = (() => {
     bay.rotation.z = -heading;
     bay.position.set(targetX, 0.055, targetZ);
     scene.add(bay);
+    addBayMarkers(scene, targetX, targetZ, bayW, bayD, heading);
 
     const sideX = Math.cos(heading);
     const sideZ = -Math.sin(heading);
@@ -776,6 +847,61 @@ const World = (() => {
     return inside && aligned && stopped;
   }
 
+  function checkerTex() {
+    return canvasTex((ctx, s) => {
+      const n = 8;
+      const cell = s / n;
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          ctx.fillStyle = (x + y) % 2 ? "#111111" : "#f4f1e6";
+          ctx.fillRect(x * cell, y * cell, cell, cell);
+        }
+      }
+    }, 128);
+  }
+
+  function addBayMarkers(scene, x, z, w, d, heading) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xd4a054, emissive: 0xd4a054, emissiveIntensity: 0.85, roughness: 0.3, metalness: 0.25,
+    });
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd]].forEach((p) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.55, 8), mat);
+      const lx = Math.cos(heading) * p[0] + Math.sin(heading) * p[1];
+      const lz = -Math.sin(heading) * p[0] + Math.cos(heading) * p[1];
+      post.position.set(x + lx, 0.28, z + lz);
+      scene.add(post);
+    });
+  }
+
+  function cameraClear(world, carX, carZ, cam) {
+    if (!world || !world.blockers || !cam) return cam;
+    const dx = cam.x - carX;
+    const dz = cam.z - carZ;
+    const a = dx * dx + dz * dz;
+    if (a < 0.001) return cam;
+    let bestT = 1;
+    world.blockers.forEach((b) => {
+      const fx = carX - b.x;
+      const fz = carZ - b.z;
+      const rad = b.r + 1.8;
+      const bdot = 2 * (fx * dx + fz * dz);
+      const c = fx * fx + fz * fz - rad * rad;
+      const disc = bdot * bdot - 4 * a * c;
+      if (disc < 0) return;
+      const t = (-bdot - Math.sqrt(disc)) / (2 * a);
+      if (t > 0.12 && t < bestT) bestT = t;
+    });
+    if (bestT < 1) {
+      const t = Math.max(0.62, bestT - 0.04);
+      cam.x = carX + dx * t;
+      cam.z = carZ + dz * t;
+      cam.y = Math.max(cam.y, 4.6);
+    }
+    return cam;
+  }
+
   function followSun(world, x, z) {
     if (!world || !world.sun) return;
     const dir = world.sunDir || [0.35, 0.85, 0.25];
@@ -786,5 +912,5 @@ const World = (() => {
     if (world.rim) world.rim.position.set(x - dir[2] * 26, 12, z + dir[0] * 26);
   }
 
-  return { build, onRoad, hitObstacle, resolveCollisions, updateTraffic, parkedOk, closestOnSamples, followSun };
+  return { build, onRoad, hitObstacle, resolveCollisions, updateTraffic, parkedOk, closestOnSamples, followSun, cameraClear };
 })();

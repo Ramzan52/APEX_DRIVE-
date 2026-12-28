@@ -124,7 +124,7 @@ const Cars = (() => {
   }
 
   function addHeadlights(car) {
-    const left = new THREE.SpotLight(0xfff4d2, 0, 48, 0.48, 0.38, 1.15);
+    const left = new THREE.SpotLight(0xfff4d2, 0, 52, 0.52, 0.42, 1.05);
     left.position.set(-0.55, 0.55, 1.9);
     left.target.position.set(-0.7, 0.12, 16);
     const right = left.clone();
@@ -142,21 +142,66 @@ const Cars = (() => {
     car.userData.headGlow = [glowL, glowR];
   }
 
+  function glowSprite(color, size) {
+    const mesh = new THREE.Sprite(new THREE.SpriteMaterial({
+      color,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }));
+    mesh.scale.set(size, size * 0.55, 1);
+    return mesh;
+  }
+
   function addBrakeLights(car) {
+    const glowL = glowSprite(0xff2a22, 0.38);
+    glowL.position.set(-0.62, 0.62, -2.08);
+    const glowR = glowSprite(0xff2a22, 0.38);
+    glowR.position.set(0.62, 0.62, -2.08);
+    const lamp = new THREE.PointLight(0xff2a22, 0.12, 4.2);
+    lamp.position.set(0, 0.55, -2.28);
+    car.add(glowL, glowR, lamp);
+    car.userData.brakeLights = [];
+    car.userData.brakeGlow = [glowL, glowR];
+    car.userData.brakeLamp = lamp;
+    car.userData.runLights = [];
+  }
+
+  function addHeadlightBeams(car) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, "rgba(255,241,196,0)");
+    g.addColorStop(0.22, "rgba(255,241,196,0.7)");
+    g.addColorStop(1, "rgba(255,241,196,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 128);
+    const fade = ctx.createLinearGradient(0, 0, 64, 0);
+    fade.addColorStop(0, "rgba(0,0,0,1)");
+    fade.addColorStop(0.5, "rgba(0,0,0,0)");
+    fade.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, 64, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex, color: 0xfff1c4, transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
     const make = (x) => {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.07, 0.05),
-        new THREE.MeshStandardMaterial({
-          color: 0x3a0808, emissive: 0xff1c14, emissiveIntensity: 0.18, roughness: 0.32, metalness: 0.2,
-        })
-      );
-      mesh.position.set(x, 0.5, -2.08);
-      return mesh;
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 9.2), mat.clone());
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x, 0.052, 6.1);
+      return pool;
     };
-    const left = make(-0.62);
-    const right = make(0.62);
+    const left = make(-0.52);
+    const right = make(0.52);
     car.add(left, right);
-    car.userData.brakeLights = [left, right];
+    car.userData.beams = [left, right];
   }
 
   function createMesh(color, opts) {
@@ -168,7 +213,10 @@ const Cars = (() => {
     if (!root) {
       const fallback = createFallback(color);
       addBrakeLights(fallback);
-      if (opts.lights) addHeadlights(fallback);
+      if (opts.lights) {
+        addHeadlights(fallback);
+        addHeadlightBeams(fallback);
+      }
       return fallback;
     }
 
@@ -190,7 +238,10 @@ const Cars = (() => {
       car.userData.steerWheel = steerWheel;
     }
     addBrakeLights(car);
-    if (opts.lights) addHeadlights(car);
+    if (opts.lights) {
+      addHeadlights(car);
+      addHeadlightBeams(car);
+    }
     return car;
   }
 
@@ -245,7 +296,7 @@ const Cars = (() => {
     const throttle = input.throttle != null ? input.throttle : (input.up ? 1 : 0);
     const reverse = input.reverse != null ? input.reverse : (input.down ? 1 : 0);
 
-    if (throttle > 0.04) p.speed += accel * throttle * dt;
+    if (throttle > 0.04) p.speed += accel * (0.28 + 0.72 * throttle) * dt;
     if (reverse > 0.04) p.speed -= (p.speed > 0.4 ? brake * reverse : accel * 0.72 * reverse) * dt;
     if (throttle < 0.04 && reverse < 0.04) p.speed *= Math.pow(0.18, dt * drag);
     if (input.brake) p.speed *= Math.pow(0.028, dt);
@@ -268,8 +319,8 @@ const Cars = (() => {
     p.z += p.vz * dt;
 
     const accelNow = (p.speed - prev) / Math.max(dt, 0.001);
-    p.pitch += ((-accelNow * 0.016) - p.pitch) * Math.min(1, dt * 9);
-    p.roll += ((-p.steer * Math.min(0.11, Math.abs(p.speed) * 0.0052)) - p.roll) * Math.min(1, dt * 9);
+    p.pitch += ((-accelNow * 0.018) - p.pitch) * Math.min(1, dt * 10);
+    p.roll += ((-p.steer * Math.min(0.12, Math.abs(p.speed) * 0.0056)) - p.roll) * Math.min(1, dt * 10);
     p.bob += dt * (7.5 + Math.abs(p.speed) * 0.55);
     p.y = Math.sin(p.bob) * Math.min(0.028, Math.abs(p.speed) * 0.0016);
     p.wheelSpin += p.speed * dt * 2.55;
@@ -316,23 +367,36 @@ const Cars = (() => {
 
   function setHeadlights(mesh, on) {
     (mesh.userData.lights || []).forEach((l) => {
-      l.intensity = on ? 16 : 0;
+      l.intensity = on ? 32 : 0;
     });
     (mesh.userData.headGlow || []).forEach((g) => {
-      g.material.opacity = on ? 0.85 : 0;
+      g.material.opacity = on ? 0.9 : 0;
+    });
+    (mesh.userData.beams || []).forEach((b) => {
+      b.material.opacity = on ? 0.42 : 0;
+    });
+  }
+
+  function setRunningLights(mesh, on) {
+    (mesh.userData.runLights || []).forEach((m) => {
+      m.material.emissiveIntensity = on ? 0.55 : 0.1;
     });
   }
 
   function setBrakeLights(mesh, on) {
     (mesh.userData.brakeLights || []).forEach((m) => {
-      m.material.emissiveIntensity = on ? 2.4 : 0.18;
-      m.material.color.set(on ? 0xff2a22 : 0x3a0808);
+      m.material.emissiveIntensity = on ? 1.85 : 0.42;
+      m.material.color.set(on ? 0xff2a22 : 0x4a1010);
     });
+    (mesh.userData.brakeGlow || []).forEach((g) => {
+      g.material.opacity = on ? 0.55 : 0.16;
+    });
+    if (mesh.userData.brakeLamp) mesh.userData.brakeLamp.intensity = on ? 1.15 : 0.18;
   }
 
   function byId(id) {
     return LIST.find((c) => c.id === id) || LIST[0];
   }
 
-  return { LIST, TRAFFIC, createMesh, trafficMesh, createPhysics, applyInput, syncMesh, spinRig, setHeadlights, setBrakeLights, byId, gearLabel };
+  return { LIST, TRAFFIC, createMesh, trafficMesh, createPhysics, applyInput, syncMesh, spinRig, setHeadlights, setRunningLights, setBrakeLights, byId, gearLabel };
 })();

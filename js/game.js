@@ -33,6 +33,7 @@ const Game = (() => {
   let lastPadPause = false;
   let lastSlipHaptic = 0;
   let camLook = new THREE.Vector3();
+  let camHeading = 0;
   const mobile = !!window.APEX_MOBILE;
 
   function resize() {
@@ -60,7 +61,7 @@ const Game = (() => {
     renderer.useLegacyLights = false;
     window.GameRenderer = renderer;
     clock = new THREE.Clock();
-    camera = new THREE.PerspectiveCamera(58, 1, 0.1, 600);
+    camera = new THREE.PerspectiveCamera(58, 1, 0.18, 720);
     menuCam = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
     window.addEventListener("resize", resize);
     if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
@@ -175,7 +176,7 @@ const Game = (() => {
       VFX.attach(scene);
       VFX.startWeather(level.theme, quality);
     }
-    renderer.toneMappingExposure = level.theme.night ? 0.96 : 1.12;
+    renderer.toneMappingExposure = level.theme.night ? 1.18 : 1.14;
     AudioSys.setAmbience(level.theme.night || level.theme.skyMap === "storm-clouds" || level.theme.skyMap === "overcast" ? "rain" : level.theme.skyMap === "snowy-overcast" ? "snow" : "none");
 
     const profile = Save.active();
@@ -183,6 +184,7 @@ const Game = (() => {
     carMesh = Cars.createMesh(spec.color, { model: spec.model, lights: true });
     scene.add(carMesh);
     Cars.setHeadlights(carMesh, !!level.theme.night);
+    Cars.setRunningLights(carMesh, true);
     phys = Cars.createPhysics(spec);
     phys.x = world.start.x;
     phys.z = world.start.z;
@@ -198,10 +200,11 @@ const Game = (() => {
     paused = false;
     running = true;
     mode = "play";
+    camHeading = world.start.heading;
     camPos.set(
-      world.start.x - Math.sin(world.start.heading) * 9.2,
-      3.4,
-      world.start.z - Math.cos(world.start.heading) * 9.2
+      world.start.x - Math.sin(world.start.heading) * 9.6,
+      3.6,
+      world.start.z - Math.cos(world.start.heading) * 9.6
     );
     AudioSys.startEngine();
     document.getElementById("minimap").style.display = "block";
@@ -246,6 +249,18 @@ const Game = (() => {
       cp.hit = true;
       cp.mesh.material.color.set(0x9cba86);
       cp.mesh.material.emissive.set(0x9cba86);
+      if (cp.ring) {
+        cp.ring.material.color.set(0x9cba86);
+        cp.ring.material.emissive.set(0x9cba86);
+      }
+      if (cp.gate) {
+        cp.gate.traverse((obj) => {
+          if (obj.isMesh && obj.material && obj.material.emissive) {
+            obj.material.color.set(0x9cba86);
+            obj.material.emissive.set(0x9cba86);
+          }
+        });
+      }
       cpIndex++;
       AudioSys.checkpoint();
       haptic(16);
@@ -383,29 +398,35 @@ const Game = (() => {
   function updateCamera(dt) {
     const spd = Math.abs(phys.speed);
     const cinematic = countdown > 0;
-    const back = cinematic ? 5.4 : 6.6 + Math.min(3.4, spd * 0.085);
-    const height = cinematic ? 1.55 : 2.15 + Math.min(1.35, spd * 0.03);
-    const side = phys.steer * Math.min(0.85, spd * 0.03);
-    const tx = phys.x - Math.sin(phys.heading) * back + Math.cos(phys.heading) * side;
-    const tz = phys.z - Math.cos(phys.heading) * back - Math.sin(phys.heading) * side;
-    const follow = cinematic ? 2.4 : 5.4;
+    let deltaH = phys.heading - camHeading;
+    while (deltaH > Math.PI) deltaH -= Math.PI * 2;
+    while (deltaH < -Math.PI) deltaH += Math.PI * 2;
+    camHeading += deltaH * Math.min(1, dt * 7.5);
+    const back = cinematic ? 6.4 : 8.05 + Math.min(3.0, spd * 0.072);
+    const height = cinematic ? 2.05 : 2.58 + Math.min(0.95, spd * 0.022);
+    const side = phys.steer * Math.min(0.7, spd * 0.026);
+    const tx = phys.x - Math.sin(camHeading) * back + Math.cos(camHeading) * side;
+    const tz = phys.z - Math.cos(camHeading) * back - Math.sin(camHeading) * side;
+    const follow = cinematic ? 2.6 : 8.8;
     camPos.x += (tx - camPos.x) * Math.min(1, dt * follow);
     camPos.y += (height - camPos.y) * Math.min(1, dt * follow);
     camPos.z += (tz - camPos.z) * Math.min(1, dt * follow);
+    World.cameraClear(world, phys.x, phys.z, camPos);
     camera.position.copy(camPos);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake * 0.45;
       shake = Math.max(0, shake - dt * 1.55);
     }
-    const lookAhead = cinematic ? 3.2 : 7.4 + Math.min(6, spd * 0.12);
+    const lookAhead = cinematic ? 3.4 : 5.6 + Math.min(5.2, spd * 0.1);
     camLook.set(
-      phys.x + Math.sin(phys.heading) * lookAhead,
-      0.78 + phys.pitch * 0.4,
-      phys.z + Math.cos(phys.heading) * lookAhead
+      phys.x + Math.sin(camHeading) * lookAhead,
+      0.92 + phys.pitch * 0.35,
+      phys.z + Math.cos(camHeading) * lookAhead
     );
     camera.lookAt(camLook);
-    const targetFov = cinematic ? 48 : 54 + Math.min(18, spd * 0.42);
+    camera.rotateZ(-phys.steer * Math.min(0.055, 0.018 + spd * 0.0014));
+    const targetFov = cinematic ? 46 : 52 + Math.min(16, spd * 0.38);
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.4);
     camera.updateProjectionMatrix();
     World.followSun(world, phys.x, phys.z);
@@ -417,17 +438,24 @@ const Game = (() => {
     const ctx = c.getContext("2d");
     const w = c.width, h = c.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(11,12,14,0.28)";
+    ctx.fillStyle = "rgba(11,12,14,0.58)";
     ctx.beginPath(); ctx.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(212,160,84,0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, w / 2 - 3, 0, Math.PI * 2); ctx.stroke();
     const scale = world.kind === "parking" ? 2.1 : 1.15;
     const cx = w / 2, cy = h / 2;
-    ctx.strokeStyle = "rgba(243,239,230,0.55)";
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, w / 2 - 4, 0, Math.PI * 2); ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.rotate(-phys.heading);
+    ctx.strokeStyle = "rgba(243,239,230,0.62)";
     ctx.lineWidth = 3;
     if (world.samples.length) {
       ctx.beginPath();
       world.samples.forEach((p, i) => {
-        const x = cx + p.x * scale * 0.55;
-        const y = cy + p.z * scale * 0.55;
+        const x = (p.x - phys.x) * scale * 0.55;
+        const y = (p.z - phys.z) * scale * 0.55;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
       ctx.closePath();
@@ -435,11 +463,15 @@ const Game = (() => {
     }
     if (world.parking) {
       ctx.fillStyle = "#d4a054";
-      ctx.fillRect(cx + world.parking.x * scale * 0.55 - 3, cy + world.parking.z * scale * 0.55 - 3, 6, 6);
+      ctx.fillRect((world.parking.x - phys.x) * scale * 0.55 - 3, (world.parking.z - phys.z) * scale * 0.55 - 3, 6, 6);
     }
-    ctx.fillStyle = "#c4534a";
+    ctx.restore();
+    ctx.fillStyle = "#f3efe6";
     ctx.beginPath();
-    ctx.arc(cx + phys.x * scale * 0.55, cy + phys.z * scale * 0.55, 4, 0, Math.PI * 2);
+    ctx.moveTo(cx, cy - 7);
+    ctx.lineTo(cx + 5, cy + 6);
+    ctx.lineTo(cx - 5, cy + 6);
+    ctx.closePath();
     ctx.fill();
   }
 
@@ -459,7 +491,7 @@ const Game = (() => {
       menuCam.position.x = Math.sin(showroomAngle * 0.24) * 8.8;
       menuCam.position.y = 1.62 + Math.sin(showroomAngle * 0.5) * 0.08;
       menuCam.position.z = Math.cos(showroomAngle * 0.24) * 8.8;
-      menuCam.lookAt(window.innerWidth < 980 ? 0.2 : -1.55, window.innerWidth < 980 ? 1.55 : 0.48, 0);
+      menuCam.lookAt(window.innerWidth < 980 ? 0.1 : -0.55, window.innerWidth < 980 ? 2.55 : 0.5, 0);
       if (window.VFX) VFX.clearOverlay();
       renderFrame(menuScene, menuCam);
       return;
@@ -494,7 +526,7 @@ const Game = (() => {
             VFX.skid(phys.x, phys.z, phys.heading);
           }
           if (!road && Math.abs(phys.speed) > 3) VFX.dust(phys.x, phys.z);
-          if (input.up && Math.abs(phys.speed) > 2) VFX.exhaust(phys.x, phys.z, phys.heading);
+          if ((input.up || (input.throttle && input.throttle > 0.1)) && Math.abs(phys.speed) > 2) VFX.exhaust(phys.x, phys.z, phys.heading);
           VFX.pulseWorld(world, elapsed);
           VFX.update(dt, camera.position, Math.abs(phys.speed) * 3.6);
         }
@@ -519,6 +551,9 @@ const Game = (() => {
           rpm: phys.rpm || 0,
           obj: level.type === "parking" ? "PARK" : raceDone ? "PARK" : "CP " + cpIndex + "/" + world.checkpoints.length,
           nitro: Math.max(0, 1 - phys.crashes / 12),
+          progress: world.checkpoints.length
+            ? (raceDone ? 1 : cpIndex / world.checkpoints.length)
+            : Math.min(1, parkHold / 0.85),
           fps: fpsShown,
           showFps: !!Save.settings().showFps,
         });

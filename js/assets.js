@@ -162,13 +162,13 @@ const Assets = {
     const roughnessMap = this.grass.rough.clone();
     [map, normalMap, roughnessMap].forEach((t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(48, 48);
+      t.repeat.set(28, 28);
     });
     return new THREE.MeshStandardMaterial({
       map,
       normalMap,
       roughnessMap,
-      color: theme.night ? 0x6f8a5c : 0x8fbf62,
+      color: theme.night ? 0x6a8458 : 0x86b85c,
       roughness: 1,
       metalness: 0.02,
     });

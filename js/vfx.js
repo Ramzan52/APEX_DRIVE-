@@ -159,6 +159,29 @@ const VFX = (() => {
     weatherKind = kind;
     if (kind === "none" || !scene) return;
     const geo = new THREE.BufferGeometry();
+    if (kind === "rain") {
+      const pos = new Float32Array(count * 6);
+      for (let i = 0; i < count; i++) {
+        const x = (Math.random() - 0.5) * 70;
+        const y = Math.random() * 28;
+        const z = (Math.random() - 0.5) * 70;
+        pos[i * 6] = x;
+        pos[i * 6 + 1] = y;
+        pos[i * 6 + 2] = z;
+        pos[i * 6 + 3] = x + 0.04;
+        pos[i * 6 + 4] = y - 0.92;
+        pos[i * 6 + 5] = z;
+      }
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xb7cce0, transparent: true, opacity: 0.42, depthWrite: false,
+      });
+      const lines = new THREE.LineSegments(geo, mat);
+      lines.userData.sharedAsset = true;
+      scene.add(lines);
+      weather = { points: lines, geo, mat, count, kind };
+      return;
+    }
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 70;
@@ -167,10 +190,10 @@ const VFX = (() => {
     }
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
-      color: kind === "snow" ? 0xf4f7fb : kind === "dust" ? 0xd2b48c : 0xa9c4dc,
-      size: kind === "rain" ? 0.18 : kind === "snow" ? 0.26 : 0.2,
+      color: kind === "snow" ? 0xf4f7fb : 0xd2b48c,
+      size: kind === "snow" ? 0.26 : 0.2,
       transparent: true,
-      opacity: kind === "rain" ? 0.72 : 0.78,
+      opacity: 0.78,
       depthWrite: false,
     });
     const points = new THREE.Points(geo, mat);
@@ -184,14 +207,32 @@ const VFX = (() => {
     const pos = weather.geo.attributes.position.array;
     const fall = weather.kind === "rain" ? 28 : weather.kind === "snow" ? 4.5 : 2.2;
     const drift = weather.kind === "dust" ? 6 : weather.kind === "snow" ? 1.4 : 1.2;
-    for (let i = 0; i < weather.count; i++) {
-      pos[i * 3] += Math.sin(i + performance.now() * 0.001) * drift * dt;
-      pos[i * 3 + 1] -= fall * dt;
-      pos[i * 3 + 2] += Math.cos(i * 0.7) * drift * dt * 0.4;
-      if (pos[i * 3 + 1] < 0) {
-        pos[i * 3] = cam.x + (Math.random() - 0.5) * 70;
-        pos[i * 3 + 1] = 16 + Math.random() * 14;
-        pos[i * 3 + 2] = cam.z + (Math.random() - 0.5) * 70;
+    if (weather.kind === "rain") {
+      for (let i = 0; i < weather.count; i++) {
+        const a = i * 6;
+        const dx = Math.sin(i + performance.now() * 0.001) * drift * dt;
+        const dy = fall * dt;
+        const dz = Math.cos(i * 0.7) * drift * dt * 0.4;
+        pos[a] += dx; pos[a + 1] -= dy; pos[a + 2] += dz;
+        pos[a + 3] += dx; pos[a + 4] -= dy; pos[a + 5] += dz;
+        if (pos[a + 1] < 0) {
+          const x = cam.x + (Math.random() - 0.5) * 70;
+          const y = 16 + Math.random() * 14;
+          const z = cam.z + (Math.random() - 0.5) * 70;
+          pos[a] = x; pos[a + 1] = y; pos[a + 2] = z;
+          pos[a + 3] = x + 0.04; pos[a + 4] = y - 0.92; pos[a + 5] = z;
+        }
+      }
+    } else {
+      for (let i = 0; i < weather.count; i++) {
+        pos[i * 3] += Math.sin(i + performance.now() * 0.001) * drift * dt;
+        pos[i * 3 + 1] -= fall * dt;
+        pos[i * 3 + 2] += Math.cos(i * 0.7) * drift * dt * 0.4;
+        if (pos[i * 3 + 1] < 0) {
+          pos[i * 3] = cam.x + (Math.random() - 0.5) * 70;
+          pos[i * 3 + 1] = 16 + Math.random() * 14;
+          pos[i * 3 + 2] = cam.z + (Math.random() - 0.5) * 70;
+        }
       }
     }
     weather.geo.attributes.position.needsUpdate = true;
@@ -219,9 +260,9 @@ const VFX = (() => {
     }
     if (t <= 0.02 && flashAmt <= 0.02) return;
     if (t <= 0.02) return;
-    const g = overlayCtx.createRadialGradient(width / 2, height / 2, height * 0.16, width / 2, height / 2, height * 0.74);
+    const g = overlayCtx.createRadialGradient(width / 2, height / 2, height * 0.2, width / 2, height / 2, height * 0.78);
     g.addColorStop(0, "rgba(0,0,0,0)");
-    g.addColorStop(1, "rgba(0,0,0," + (0.2 + t * 0.32) + ")");
+    g.addColorStop(1, "rgba(0,0,0," + (0.16 + t * 0.28) + ")");
     overlayCtx.fillStyle = g;
     overlayCtx.fillRect(0, 0, width, height);
     overlayCtx.strokeStyle = "rgba(243,239,230," + (0.06 + t * 0.14) + ")";
@@ -277,14 +318,17 @@ const VFX = (() => {
       buildWeather(kind, count);
     },
     smoke(x, z, heading) {
-      burst("smoke", x - Math.sin(heading) * 1.35, 0.22, z - Math.cos(heading) * 1.35, 2, { size: 0.55 });
+      burst("smoke", x - Math.sin(heading) * 1.35, 0.22, z - Math.cos(heading) * 1.35, 3, { size: 0.62, life: 0.9 });
     },
     dust(x, z) {
       burst("dust", x, 0.18, z, 2, { size: 0.7, color: 0xc4a470 });
     },
     exhaust(x, z, heading) {
       emit("smoke", x - Math.sin(heading) * 2.05, 0.28, z - Math.cos(heading) * 2.05, {
-        size: 0.28, opacity: 0.22, life: 0.45, speed: 0.6, spread: 0.18,
+        size: 0.32, opacity: 0.26, life: 0.55, speed: 0.7, spread: 0.16,
+      });
+      emit("smoke", x - Math.sin(heading) * 2.15 + 0.18, 0.26, z - Math.cos(heading) * 2.15, {
+        size: 0.22, opacity: 0.18, life: 0.4, speed: 0.5, spread: 0.12,
       });
     },
     sparks(x, z) {
@@ -304,7 +348,14 @@ const VFX = (() => {
         if (!cp.mesh || cp.hit) return;
         const wave = 0.7 + Math.sin(t * 3.2 + i) * 0.25;
         cp.mesh.material.emissiveIntensity = wave;
-        cp.mesh.scale.setScalar(1 + Math.sin(t * 2.4 + i) * 0.035);
+        cp.mesh.scale.setScalar(1 + Math.sin(t * 2.4 + i) * 0.02);
+        if (cp.ring) {
+          cp.ring.material.emissiveIntensity = 0.38 + Math.sin(t * 3.4 + i) * 0.18;
+          cp.ring.material.opacity = 0.32 + Math.sin(t * 2.8 + i) * 0.1;
+        }
+      });
+      (world.checkpoints || []).forEach((cp) => {
+        if (cp.ring && cp.hit) cp.ring.material.opacity = 0.16;
       });
       if (world.parking && world.parking.mesh) {
         world.parking.mesh.material.emissiveIntensity = 0.45 + Math.sin(t * 3) * 0.2;

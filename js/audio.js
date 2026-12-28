@@ -175,7 +175,8 @@ const AudioSys = (() => {
     extras = extras || {};
     const gear = gearFromSpeed(speed);
     if (gear !== lastGear && gear > 0) {
-      beep(180 + gear * 40, 0.06, "square", 0.05);
+      beep(160 + gear * 36, 0.05, "triangle", 0.045);
+      beep(90, 0.04, "sine", 0.03);
       lastGear = gear;
     }
     const rpmBand = gear <= 1 ? 0 : (Math.abs(speed) * 3.6) % 34;
