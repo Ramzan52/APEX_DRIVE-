@@ -4,7 +4,7 @@ Professional 3D car racing and parking game with 500 levels, driver profiles, an
 
 ## Run
 
-Three.js loads from a CDN, so the game needs a local server:
+Three.js and the GLTF loaders come from a CDN, and the car, sky, and road assets live in `assets/`. Run a local server:
 
 ```bash
 npx --yes serve .

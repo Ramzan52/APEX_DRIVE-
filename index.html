@@ -28,7 +28,7 @@
         <header class="brand-block">
           <div class="brand-kicker">PROFESSIONAL RACING SERIES</div>
           <h1 class="brand-title">APEX<span>DRIVE</span></h1>
-          <p class="brand-sub">500 championship levels · Racing · Precision parking</p>
+          <p class="brand-sub">500 championship levels · Real cars · Racing · Precision parking</p>
         </header>
 
         <div class="menu-profile-chip" id="menu-profile-chip">
@@ -227,14 +227,14 @@
     <div id="toast" class="toast"></div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <script src="js/save.js"></script>
-  <script src="js/levels.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/car.js"></script>
-  <script src="js/world.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/main.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/assets.js"></script>
 </body>
 </html>

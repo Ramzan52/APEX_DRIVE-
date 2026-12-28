@@ -21,6 +21,8 @@ const Game = (() => {
   let onEnd = null;
   let particles = [];
   let showroomAngle = 0;
+  let shake = 0;
+  let smokeTex = null;
 
   function resize() {
     if (!renderer) return;
@@ -41,49 +43,55 @@ const Game = (() => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
+    window.GameRenderer = renderer;
     clock = new THREE.Clock();
-    camera = new THREE.PerspectiveCamera(58, 1, 0.1, 400);
-    menuCam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+    camera = new THREE.PerspectiveCamera(58, 1, 0.1, 600);
+    menuCam = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
     window.addEventListener("resize", resize);
     resize();
   }
 
+  function makeSmokeTex() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    g.addColorStop(0, "rgba(230,230,230,0.85)");
+    g.addColorStop(1, "rgba(230,230,230,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    smokeTex = new THREE.CanvasTexture(c);
+  }
+
   function buildMenu() {
     menuScene = new THREE.Scene();
-    menuScene.background = new THREE.Color(0x070b14);
-    menuScene.fog = new THREE.Fog(0x070b14, 18, 55);
-    menuScene.add(new THREE.HemisphereLight(0xb8d4ff, 0x1a2233, 1.15));
-    menuScene.add(new THREE.AmbientLight(0x88aacc, 0.45));
-    const spot = new THREE.SpotLight(0xffffff, 8, 50, 0.55, 0.35);
-    spot.position.set(6, 10, 8);
-    menuScene.add(spot);
-    const key = new THREE.DirectionalLight(0xffffff, 1.6);
-    key.position.set(4, 8, 6);
+    if (window.Assets && Assets.ready) Assets.applySky(menuScene, renderer, "golden-hour", false);
+    else menuScene.background = new THREE.Color(0x1a120c);
+    menuScene.fog = new THREE.Fog(0x2a1c12, 28, 90);
+    menuScene.add(new THREE.HemisphereLight(0xffe0b8, 0x1a2233, 1.15));
+    menuScene.add(new THREE.AmbientLight(0xfff1dd, 0.35));
+    const key = new THREE.DirectionalLight(0xffd2a1, 2.8);
+    key.position.set(-8, 10, 6);
+    key.castShadow = true;
     menuScene.add(key);
-    const rim = new THREE.PointLight(0xff2d6a, 3.2, 30);
+    const rim = new THREE.PointLight(0xff8a3d, 2.4, 30);
     rim.position.set(-6, 3, -4);
     menuScene.add(rim);
-    const cyan = new THREE.PointLight(0x00e5ff, 2.4, 28);
+    const cyan = new THREE.PointLight(0x88c8ff, 1.6, 28);
     cyan.position.set(5, 2, 4);
     menuScene.add(cyan);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(16, 48),
-      new THREE.MeshStandardMaterial({ color: 0x0c1220, metalness: 0.6, roughness: 0.25 })
+      new THREE.CircleGeometry(18, 64),
+      new THREE.MeshStandardMaterial({ color: 0x1a1d22, metalness: 0.72, roughness: 0.18, envMapIntensity: 1.2 })
     );
     floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
     menuScene.add(floor);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(5.2, 0.05, 8, 48),
-      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1 })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.03;
-    menuScene.add(ring);
     const spec = Cars.byId((Save.active() && Save.active().selectedCar) || "coupe");
-    menuCar = Cars.createMesh(spec.color);
+    menuCar = Cars.createMesh(spec.color, { model: spec.model, lights: false });
     menuScene.add(menuCar);
-    menuCam.position.set(6.5, 2.6, 7.5);
+    menuCam.position.set(6.5, 2.2, 7.5);
     menuCam.lookAt(0, 0.6, 0);
   }
 
@@ -91,13 +99,14 @@ const Game = (() => {
     if (!menuScene) return;
     if (menuCar) menuScene.remove(menuCar);
     const spec = Cars.byId((Save.active() && Save.active().selectedCar) || "coupe");
-    menuCar = Cars.createMesh(spec.color);
+    menuCar = Cars.createMesh(spec.color, { model: spec.model });
     menuScene.add(menuCar);
   }
 
   function clearScene() {
     if (!scene) return;
     scene.traverse((obj) => {
+      if (obj.userData && obj.userData.sharedAsset) return;
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {
         if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
@@ -106,20 +115,21 @@ const Game = (() => {
     });
   }
 
-  function spawnParticles(x, z, color) {
-    for (let i = 0; i < 8; i++) {
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(0.08, 6, 6),
-        new THREE.MeshBasicMaterial({ color })
-      );
-      m.position.set(x, 0.4, z);
+  function spawnParticles(x, z, color, count, smoke) {
+    for (let i = 0; i < (count || 8); i++) {
+      const m = smoke
+        ? new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0xcccccc, transparent: true, opacity: 0.45, depthWrite: false }))
+        : new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), new THREE.MeshBasicMaterial({ color }));
+      if (smoke) m.scale.set(0.6, 0.6, 0.6);
+      m.position.set(x + (Math.random() - 0.5) * 0.6, 0.25, z + (Math.random() - 0.5) * 0.6);
       scene.add(m);
       particles.push({
         mesh: m,
-        vx: (Math.random() - 0.5) * 6,
-        vy: 2 + Math.random() * 3,
-        vz: (Math.random() - 0.5) * 6,
-        life: 0.45,
+        vx: (Math.random() - 0.5) * (smoke ? 1.4 : 6),
+        vy: smoke ? 0.6 + Math.random() * 0.8 : 2 + Math.random() * 3,
+        vz: (Math.random() - 0.5) * (smoke ? 1.4 : 6),
+        life: smoke ? 0.7 : 0.45,
+        smoke: !!smoke,
       });
     }
   }
@@ -127,10 +137,14 @@ const Game = (() => {
   function updateParticles(dt) {
     particles = particles.filter((p) => {
       p.life -= dt;
-      p.vy -= 9 * dt;
+      p.vy -= (p.smoke ? 0.4 : 9) * dt;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
+      if (p.smoke) {
+        p.mesh.scale.multiplyScalar(1 + dt * 1.6);
+        if (p.mesh.material) p.mesh.material.opacity = Math.max(0, p.life);
+      }
       if (p.life <= 0) {
         scene.remove(p.mesh);
         return false;
@@ -147,13 +161,15 @@ const Game = (() => {
     clearScene();
     scene = new THREE.Scene();
     particles = [];
+    shake = 0;
     level = Levels.get(n);
     world = World.build(scene, level, quality);
 
     const profile = Save.active();
     const spec = Cars.byId(profile ? profile.selectedCar : "coupe");
-    carMesh = Cars.createMesh(spec.color);
+    carMesh = Cars.createMesh(spec.color, { model: spec.model, lights: true });
     scene.add(carMesh);
+    Cars.setHeadlights(carMesh, !!level.theme.night);
     phys = Cars.createPhysics(spec);
     phys.x = world.start.x;
     phys.z = world.start.z;
@@ -170,9 +186,9 @@ const Game = (() => {
     running = true;
     mode = "play";
     camPos.set(
-      world.start.x - Math.sin(world.start.heading) * 10.5,
-      4.4,
-      world.start.z - Math.cos(world.start.heading) * 10.5
+      world.start.x - Math.sin(world.start.heading) * 9.2,
+      3.4,
+      world.start.z - Math.cos(world.start.heading) * 9.2
     );
     AudioSys.startEngine();
     document.getElementById("minimap").style.display = "block";
@@ -252,12 +268,18 @@ const Game = (() => {
     if (hit && phys.invuln <= 0) {
       phys.crashes++;
       phys.invuln = 0.85;
+      shake = 0.35;
       AudioSys.crash();
-      spawnParticles(phys.x, phys.z, 0xffaa33);
+      spawnParticles(phys.x, phys.z, 0xffaa33, 12, false);
       if (onHud) onHud({ type: "msg", text: "CONTACT" });
     }
-    const freeDrive = world.kind === "parking" || (world.kind === "mixed" && raceDone);
-    if (!freeDrive && world.samples.length) {
+    if (world.kind === "parking") {
+      phys.x = Math.max(-33.2, Math.min(33.2, phys.x));
+      phys.z = Math.max(-23.2, Math.min(23.2, phys.z));
+    } else if (world.kind === "mixed" && raceDone) {
+      phys.x = Math.max(-140, Math.min(140, phys.x));
+      phys.z = Math.max(-140, Math.min(140, phys.z));
+    } else if (world.samples.length) {
       const c = World.closestOnSamples(world.samples, phys.x, phys.z);
       if (c.dist > world.width * 0.72) {
         const dx = c.point.x - phys.x;
@@ -267,26 +289,33 @@ const Game = (() => {
         phys.z += (dz / d) * 0.35;
         phys.speed *= 0.92;
       }
-    } else {
-      phys.x = Math.max(-33.2, Math.min(33.2, phys.x));
-      phys.z = Math.max(-23.2, Math.min(23.2, phys.z));
     }
   }
 
   function updateCamera(dt) {
-    const back = 10.5;
-    const height = 4.4;
+    const spd = Math.abs(phys.speed);
+    const back = 8.4 + Math.min(3.2, spd * 0.08);
+    const height = 2.9 + Math.min(1.4, spd * 0.03);
     const tx = phys.x - Math.sin(phys.heading) * back;
     const tz = phys.z - Math.cos(phys.heading) * back;
-    camPos.x += (tx - camPos.x) * Math.min(1, dt * 5);
-    camPos.y += (height - camPos.y) * Math.min(1, dt * 5);
-    camPos.z += (tz - camPos.z) * Math.min(1, dt * 5);
+    camPos.x += (tx - camPos.x) * Math.min(1, dt * 4.2);
+    camPos.y += (height - camPos.y) * Math.min(1, dt * 4.2);
+    camPos.z += (tz - camPos.z) * Math.min(1, dt * 4.2);
     camera.position.copy(camPos);
+    if (shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake * 0.5;
+      shake = Math.max(0, shake - dt * 1.4);
+    }
     camera.lookAt(
-      phys.x + Math.sin(phys.heading) * 4.5,
-      0.9,
-      phys.z + Math.cos(phys.heading) * 4.5
+      phys.x + Math.sin(phys.heading) * 6.2,
+      0.85,
+      phys.z + Math.cos(phys.heading) * 6.2
     );
+    const targetFov = 56 + Math.min(16, spd * 0.38);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3);
+    camera.updateProjectionMatrix();
+    World.followSun(world, phys.x, phys.z);
   }
 
   function drawMinimap() {
@@ -326,12 +355,12 @@ const Game = (() => {
     const dt = Math.min(0.033, clock.getDelta());
 
     if (mode === "menu" || mode === "ui") {
-      showroomAngle += dt * 0.45;
+      showroomAngle += dt * 0.35;
       if (menuCar) menuCar.rotation.y = showroomAngle;
-      menuCam.position.x = Math.sin(showroomAngle * 0.35) * 7.2;
-      menuCam.position.y = 2.5;
-      menuCam.position.z = Math.cos(showroomAngle * 0.35) * 7.2;
-      menuCam.lookAt(-1.8, 0.55, 0);
+      menuCam.position.x = Math.sin(showroomAngle * 0.28) * 6.6;
+      menuCam.position.y = 1.85;
+      menuCam.position.z = Math.cos(showroomAngle * 0.28) * 6.6;
+      menuCam.lookAt(-1.8, 0.5, 0);
       renderer.render(menuScene, menuCam);
       return;
     }
@@ -357,8 +386,12 @@ const Game = (() => {
         updateCheckpoints();
         if (!raceDone) updateRaceFinish();
         updateParking(dt);
+        const slip = (input.brake ? 0.8 : 0) + Math.abs(phys.steer) * Math.min(1, Math.abs(phys.speed) / 16) * 0.7 + (road ? 0 : 0.35);
+        if (slip > 0.35 && Math.abs(phys.speed) > 4) {
+          spawnParticles(phys.x - Math.sin(phys.heading) * 1.4, phys.z - Math.cos(phys.heading) * 1.4, 0xcccccc, 2, true);
+        }
         updateParticles(dt);
-        AudioSys.setEngine(phys.speed, input.up ? 1 : 0);
+        AudioSys.setEngine(phys.speed, input.up ? 1 : 0, { slip });
         if (timeLeft <= 0) fail("TIME UP");
         if (phys.crashes >= 12) fail("TOO MUCH DAMAGE");
         if (!running) return;
@@ -414,6 +447,7 @@ const Game = (() => {
   return {
     init() {
       makeRenderer();
+      makeSmokeTex();
       buildMenu();
       bindInput();
       tick();
