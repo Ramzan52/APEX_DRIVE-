@@ -57,9 +57,9 @@ const Game = (() => {
   function makeRenderer() {
     const canvas = document.getElementById("game-canvas");
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.7));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.15 : 1.4));
     renderer.shadowMap.enabled = !mobile;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.22;
@@ -82,6 +82,7 @@ const Game = (() => {
     if (!window.THREE_FX) return;
     const FX = window.THREE_FX;
     composer = new FX.EffectComposer(renderer);
+    composer.setPixelRatio(1);
     renderPass = new FX.RenderPass(menuScene, menuCam);
     composer.addPass(renderPass);
     bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.38, 0.82);
@@ -382,7 +383,7 @@ const Game = (() => {
   }
 
   function applyPixelRatio() {
-    const base = quality === "high" ? Math.min(devicePixelRatio, mobile ? 1.25 : 1.7) : quality === "medium" ? Math.min(devicePixelRatio, mobile ? 1.12 : 1.35) : 0.9;
+    const base = quality === "high" ? Math.min(devicePixelRatio, mobile ? 1.15 : 1.4) : quality === "medium" ? Math.min(devicePixelRatio, mobile ? 1.05 : 1.2) : 0.85;
     renderer.setPixelRatio(Math.max(0.75, base * pixelScale));
     resize();
   }

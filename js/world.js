@@ -55,7 +55,7 @@ const World = (() => {
     sun.position.set(dir[0] * 80, dir[1] * 80, dir[2] * 80);
     sun.castShadow = quality !== "low";
     if (sun.castShadow) {
-      const map = quality === "high" ? 2048 : quality === "medium" ? 1536 : 1024;
+      const map = quality === "high" ? 1536 : 1024;
       sun.shadow.mapSize.set(map, map);
       sun.shadow.camera.left = -32;
       sun.shadow.camera.right = 32;
@@ -665,9 +665,11 @@ const World = (() => {
       const post = lamp();
       post.position.set(-24 + i * 10, 0, -22.6);
       scene.add(post);
-      const lampLight = new THREE.PointLight(0xfff1c9, theme.night ? 2.4 : 0.25, 22);
-      lampLight.position.set(-24 + i * 10, 7.1, -22.6);
-      scene.add(lampLight);
+      if (theme.night && i % 2 === 0) {
+        const lampLight = new THREE.PointLight(0xfff1c9, 2.4, 22);
+        lampLight.position.set(-24 + i * 10, 7.1, -22.6);
+        scene.add(lampLight);
+      }
     }
 
     for (let i = 0; i < 10; i++) {
