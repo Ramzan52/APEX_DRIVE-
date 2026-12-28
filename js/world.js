@@ -55,7 +55,7 @@ const World = (() => {
     sun.position.set(dir[0] * 80, dir[1] * 80, dir[2] * 80);
     sun.castShadow = quality !== "low";
     if (sun.castShadow) {
-      const map = quality === "high" ? 2048 : 1024;
+      const map = quality === "high" ? 2048 : quality === "medium" ? 1536 : 1024;
       sun.shadow.mapSize.set(map, map);
       sun.shadow.camera.left = -32;
       sun.shadow.camera.right = 32;
@@ -172,7 +172,7 @@ const World = (() => {
   }
 
   function parkedCar(color, index) {
-    const m = Cars.createMesh(color, { model: Cars.TRAFFIC[(index || 0) % Cars.TRAFFIC.length], low: false });
+    const m = Cars.createMesh(color, { model: Cars.TRAFFIC[(index || 0) % Cars.TRAFFIC.length], low: false, traffic: true });
     m.userData.radius = 1.4;
     return m;
   }
@@ -384,7 +384,7 @@ const World = (() => {
   }
 
   function placeRoadside(scene, samples, width, rng, theme, quality) {
-    const lampStep = quality === "low" ? 28 : 16;
+    const lampStep = quality === "low" ? 24 : quality === "medium" ? 18 : 12;
     for (let i = 10; i < samples.length - 6; i += lampStep) {
       const p = samples[i];
       const n = samples[(i + 1) % samples.length].clone().sub(p);
@@ -414,7 +414,7 @@ const World = (() => {
     }
 
     const desert = theme.skyMap === "desert-haze";
-    const treeCount = desert ? (quality === "low" ? 4 : 8) : quality === "low" ? 18 : 36;
+    const treeCount = desert ? (quality === "low" ? 6 : quality === "medium" ? 10 : 16) : quality === "low" ? 24 : quality === "medium" ? 36 : 52;
     for (let i = 0; i < treeCount; i++) {
       const idx = Math.floor(rng() * samples.length);
       const p = samples[idx];
@@ -490,7 +490,7 @@ const World = (() => {
     let maxR = 0;
     samples.forEach((p) => { maxR = Math.max(maxR, Math.hypot(p.x, p.z)); });
     const blockers = [];
-    const bCount = quality === "low" ? 14 : 24;
+    const bCount = quality === "low" ? 18 : quality === "medium" ? 28 : 38;
     for (let i = 0; i < bCount; i++) {
       const b = building(rng, theme);
       const a = (i / bCount) * Math.PI * 2 + rng() * 0.18;
@@ -569,7 +569,7 @@ const World = (() => {
     lot.receiveShadow = true;
     scene.add(lot);
 
-    const wallMat = new THREE.MeshStandardMaterial({ map: lotTex, color: 0x8b9096, roughness: 0.8 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: lotTex, color: 0x626a72, roughness: 0.72, metalness: 0.08 });
     const walls = [
       [0, 1.2, -25, 70, 2.4, 0.6],
       [0, 1.2, 25, 70, 2.4, 0.6],
@@ -594,13 +594,13 @@ const World = (() => {
     for (let i = 0; i < 8; i++) bayCenters.push(-18 + i * 6);
     const bayIndex = 1 + Math.floor(rng() * 6);
     const targetX = level.parallel ? 8 : bayCenters[bayIndex];
-    const targetZ = level.parallel ? -16 : -14;
+    const targetZ = level.parallel ? -12 : -9;
     const heading = level.parallel ? Math.PI / 2 : (level.reversePark ? Math.PI : 0);
 
     const bay = new THREE.Mesh(
       new THREE.PlaneGeometry(bayW, bayD),
       new THREE.MeshStandardMaterial({
-        color: 0xd4a054, emissive: 0xc4923e, emissiveIntensity: 0.55, transparent: true, opacity: 0.45,
+        color: 0xff5a2a, emissive: 0xff3d18, emissiveIntensity: 0.78, transparent: true, opacity: 0.58,
       })
     );
     bay.rotation.x = -Math.PI / 2;
@@ -609,10 +609,10 @@ const World = (() => {
     scene.add(bay);
     addBayMarkers(scene, targetX, targetZ, bayW, bayD, level.parallel ? Math.PI / 2 : 0);
 
-    const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xf2c45c, roughness: 0.42, emissive: 0x5a3d12, emissiveIntensity: 0.08 });
     for (let i = 0; i < 9; i++) {
       const line = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 5.2), lineMat);
-      line.position.set(-21 + i * 6, 0.04, -14);
+      line.position.set(-21 + i * 6, 0.04, targetZ);
       scene.add(line);
     }
 
@@ -622,13 +622,13 @@ const World = (() => {
       if (level.n <= 8 && Math.abs(cx - targetX) < 6.1 && rng() > 0.55) return;
       if (rng() < 0.18) return;
       const pc = parkedCar([0xcfd8e3, 0xc44536, 0x2f6f4e, 0x2b4c7e, 0xd4a017][i % 5], i);
-      pc.position.set(cx, 0, -14);
+      pc.position.set(cx, 0, targetZ);
       pc.rotation.y = Math.PI;
       scene.add(pc);
       obstacles.push({
         type: "car",
         x: cx,
-        z: -14,
+        z: targetZ,
         heading: Math.PI,
         hw: 0.98,
         hl: 2.2,
@@ -684,7 +684,7 @@ const World = (() => {
       obstacles,
       traffic: [],
       finish: null,
-      start: { x: 0, z: 16, heading: Math.PI },
+      start: { x: 0, z: 10, heading: Math.PI },
       parking: {
         x: targetX, z: targetZ, w: bayW, d: bayD, heading, mesh: bay,
         parallel: level.parallel, reverse: level.reversePark,
@@ -984,7 +984,7 @@ const World = (() => {
       const t = Math.max(0.62, bestT - 0.04);
       cam.x = carX + dx * t;
       cam.z = carZ + dz * t;
-      cam.y = Math.max(cam.y, 4.6);
+      if (world.kind !== "parking") cam.y = Math.max(cam.y, 4.6);
     }
     return cam;
   }

@@ -7,8 +7,8 @@ const Cars = (() => {
     { id: "hyper", name: "458 Italia", model: "ferrari", color: 0xd81616, unlock: 300, speed: 1.28, accel: 1.22, grip: 1.10, desc: "Mid-engine Italian supercar with championship pace" },
   ];
 
-  const TRAFFIC = ["sport-sedan", "luxury-suv", "electric-fastback", "rear-engine-sports-coupe", "executive-sedan", "hot-hatchback", "muscle-coupe"];
-  const TRAFFIC_COLORS = [0xf2f2f2, 0x1f1f1f, 0xb42318, 0x1d4e89, 0xc0c6ce, 0x2f6f4e, 0xd4a017, 0x6b7280];
+  const TRAFFIC = ["muscle-coupe", "rear-engine-sports-coupe", "mid-engine-supercar", "ferrari", "hot-hatchback"];
+  const TRAFFIC_COLORS = [0xff4a2d, 0x19a6a0, 0xf0c43a, 0xd81616, 0x2f6fda];
 
   function mat(color, metal, rough, emissive) {
     return new THREE.MeshStandardMaterial({
@@ -89,21 +89,25 @@ const Cars = (() => {
     const c = new THREE.Color(color);
     root.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const sourceMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const mats = sourceMats.map((source) => {
+        const n = (source.name || "").toLowerCase();
+        if (!(n === "body" || n === "paint" || n === "paint_body" || n.startsWith("paint_"))) return source;
+        const m = source.isMeshPhysicalMaterial ? source : new THREE.MeshPhysicalMaterial().copy(source);
+        m.color.copy(c);
+        m.metalness = Math.max(m.metalness || 0, 0.52);
+        m.roughness = Math.min(m.roughness == null ? 0.32 : m.roughness, 0.25);
+        m.clearcoat = 1;
+        m.clearcoatRoughness = 0.08;
+        m.envMapIntensity = 2.2;
+        m.needsUpdate = true;
+        return m;
+      });
+      obj.material = Array.isArray(obj.material) ? mats : mats[0];
       mats.forEach((m) => {
         const n = (m.name || "").toLowerCase();
-        if (n === "body" || n === "paint" || n === "paint_body" || n.indexOf("paint") === 0) {
-          m.color.copy(c);
-          if (m.metalness != null) m.metalness = Math.max(m.metalness, 0.52);
-          if (m.roughness != null) m.roughness = Math.min(m.roughness, 0.28);
-          if (m.clearcoat != null) {
-            m.clearcoat = 1;
-            m.clearcoatRoughness = 0.06;
-          }
-          m.envMapIntensity = 1.7;
-          m.needsUpdate = true;
-        } else if (m.envMapIntensity != null) {
-          m.envMapIntensity = Math.max(m.envMapIntensity || 1, 1.15);
+        if (!(n === "body" || n === "paint" || n === "paint_body" || n.startsWith("paint_")) && m.envMapIntensity != null) {
+          m.envMapIntensity = Math.max(m.envMapIntensity || 1, 1.35);
         }
       });
     });
@@ -256,7 +260,7 @@ const Cars = (() => {
     const model = opts.model || "hatchback";
     const low = !!opts.low;
     let root = null;
-    if (window.Assets && Assets.ready) root = Assets.cloneCar(model, low);
+    if (window.Assets && Assets.ready) root = Assets.cloneCar(model, low, !opts.traffic);
     if (!root) {
       const fallback = createFallback(color);
       addBrakeLights(fallback);
@@ -297,7 +301,9 @@ const Cars = (() => {
   function trafficMesh(index) {
     const model = TRAFFIC[index % TRAFFIC.length];
     const color = TRAFFIC_COLORS[index % TRAFFIC_COLORS.length];
-    return createMesh(color, { model, low: false });
+    const car = createMesh(color, { model, low: false, traffic: true });
+    car.userData.trafficModel = model;
+    return car;
   }
 
   function createPhysics(spec) {

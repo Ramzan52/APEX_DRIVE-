@@ -314,7 +314,7 @@ const VFX = (() => {
     },
     startWeather(theme, quality) {
       const kind = weatherFor(theme);
-      const count = quality === "low" ? 320 : quality === "medium" ? 640 : 980;
+      const count = quality === "low" ? 220 : quality === "medium" ? 520 : 760;
       buildWeather(kind, count);
     },
     smoke(x, z, heading) {

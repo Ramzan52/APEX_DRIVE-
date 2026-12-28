@@ -35,7 +35,9 @@ const Game = (() => {
   let lastGearHud = "N";
   let camLook = new THREE.Vector3();
   let camHeading = 0;
-  let simulationAccumulator = 0;
+  let countdownReal = 0;
+  let countdownStart = 0;
+  let raceStart = 0;
   const FIXED_DT = 1 / 60;
   const mobile = !!window.APEX_MOBILE;
 
@@ -55,7 +57,7 @@ const Game = (() => {
   function makeRenderer() {
     const canvas = document.getElementById("game-canvas");
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.35 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.7));
     renderer.shadowMap.enabled = !mobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -82,7 +84,7 @@ const Game = (() => {
     composer = new FX.EffectComposer(renderer);
     renderPass = new FX.RenderPass(menuScene, menuCam);
     composer.addPass(renderPass);
-    bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.48, 0.72, 0.72);
+    bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.38, 0.82);
     composer.addPass(bloomPass);
     smaaPass = new FX.SMAAPass(window.innerWidth, window.innerHeight);
     composer.addPass(smaaPass);
@@ -97,7 +99,7 @@ const Game = (() => {
   }
 
   function renderFrame(targetScene, targetCam) {
-    const fancy = quality === "high" && !mobile && composer && renderPass;
+    const fancy = quality === "high" && !mobile && composer && renderPass && fpsShown >= 50;
     if (fancy) {
       renderPass.scene = targetScene;
       renderPass.camera = targetCam;
@@ -117,7 +119,7 @@ const Game = (() => {
     const key = new THREE.DirectionalLight(0xffd2a1, 4.8);
     key.position.set(-8, 11, 6);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 30;
     menuScene.add(key);
@@ -161,7 +163,7 @@ const Game = (() => {
     menuCar = Cars.createMesh(spec.color, { model: spec.model, lights: false });
     menuCar.position.x = 0.35;
     menuScene.add(menuCar);
-    menuCam.position.set(5.4, 1.55, 6.2);
+    menuCam.position.set(5.8, 1.38, 6.55);
     menuCam.lookAt(-2.35, 0.52, 0);
   }
 
@@ -208,7 +210,7 @@ const Game = (() => {
       VFX.startWeather(level.theme, quality);
     }
     const dusk = level.theme.skyMap === "golden-hour" || level.theme.skyMap === "dusk";
-    renderer.toneMappingExposure = level.theme.night ? 1.42 : dusk ? 1.12 : 1.16;
+    renderer.toneMappingExposure = level.theme.night ? 1.28 : dusk ? 1.08 : 0.92;
     AudioSys.setAmbience(level.theme.night || level.theme.skyMap === "storm-clouds" || level.theme.skyMap === "overcast" ? "rain" : level.theme.skyMap === "snowy-overcast" ? "snow" : "none");
 
     const profile = Save.active();
@@ -230,7 +232,10 @@ const Game = (() => {
     cpIndex = 0;
     raceDone = level.type === "parking";
     parkHold = 0;
-    countdown = 3.2;
+    countdown = 3;
+    countdownReal = 3;
+    countdownStart = performance.now();
+    raceStart = countdownStart + 3000;
     simulationAccumulator = 0;
     lastGearHud = "N";
     paused = false;
@@ -377,7 +382,7 @@ const Game = (() => {
   }
 
   function applyPixelRatio() {
-    const base = quality === "high" ? Math.min(devicePixelRatio, mobile ? 1.35 : 2) : quality === "medium" ? Math.min(devicePixelRatio, 1.25) : 1;
+    const base = quality === "high" ? Math.min(devicePixelRatio, mobile ? 1.25 : 1.7) : quality === "medium" ? Math.min(devicePixelRatio, mobile ? 1.12 : 1.35) : 0.9;
     renderer.setPixelRatio(Math.max(0.75, base * pixelScale));
     resize();
   }
@@ -389,7 +394,13 @@ const Game = (() => {
     fpsShown = fpsAcc / fpsN;
     fpsAcc = 0;
     fpsN = 0;
-    if (fpsShown < 42 && pixelScale > 0.72) {
+    if (fpsShown < 28 && quality !== "low") {
+      quality = "low";
+      applyPost("low");
+      renderer.shadowMap.enabled = Save.settings().shadows && false;
+      pixelScale = 0.72;
+      applyPixelRatio();
+    } else if (fpsShown < 42 && pixelScale > 0.72) {
       pixelScale = Math.max(0.72, pixelScale - 0.08);
       applyPixelRatio();
     } else if (fpsShown > 57 && pixelScale < 1) {
@@ -435,12 +446,13 @@ const Game = (() => {
     const spd = Math.abs(phys.speed);
     const cinematic = countdown > 0;
     const reversing = phys.speed < -0.55;
+    const parking = world && world.kind === "parking";
     let deltaH = phys.heading - camHeading;
     while (deltaH > Math.PI) deltaH -= Math.PI * 2;
     while (deltaH < -Math.PI) deltaH += Math.PI * 2;
     camHeading += deltaH * Math.min(1, dt * 7.8);
-    const back = reversing ? -6.6 : cinematic ? 6.4 : 7.1 + Math.min(3.2, spd * 0.078);
-    const height = cinematic ? 2.05 : 2.18 + Math.min(1.08, spd * 0.024);
+    const back = reversing ? -6.2 : cinematic ? 6.2 : parking ? 7.4 + Math.min(1.0, spd * 0.035) : 7.85 + Math.min(2.2, spd * 0.052);
+    const height = cinematic ? 2.05 : parking ? 1.9 + Math.min(0.4, spd * 0.012) : 2.32 + Math.min(0.72, spd * 0.016);
     const side = phys.steer * Math.min(0.78, spd * 0.028);
     const tx = phys.x - Math.sin(camHeading) * back + Math.cos(camHeading) * side;
     const tz = phys.z - Math.cos(camHeading) * back - Math.sin(camHeading) * side;
@@ -465,7 +477,7 @@ const Game = (() => {
     const steeringBank = -phys.steer * Math.min(0.055, 0.018 + spd * 0.0014);
     const driftBank = input.brake ? -phys.steer * Math.min(0.018, spd * 0.0009) : 0;
     camera.rotateZ(steeringBank + driftBank);
-    const targetFov = cinematic ? 46 : 50 + Math.min(19, spd * 0.46);
+    const targetFov = cinematic ? 46 : parking ? (mobile ? 49 : 46) : 50 + Math.min(19, spd * 0.46);
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.4);
     camera.updateProjectionMatrix();
     World.followSun(world, phys.x, phys.z);
@@ -525,7 +537,7 @@ const Game = (() => {
     const rawDt = clock.getDelta();
     const dt = FIXED_DT;
     const visualDt = Math.min(0.05, rawDt);
-    const steps = Math.max(1, Math.min(2, Math.round(rawDt / FIXED_DT)));
+    const steps = 1;
     governFps(rawDt);
     pollPad();
 
@@ -552,10 +564,12 @@ const Game = (() => {
         if (!running) break;
         if (countdown > 0) {
         const prev = Math.ceil(countdown);
-        countdown -= dt;
+        countdownReal = Math.max(0, 3 - (performance.now() - countdownStart) / 1000);
+        countdown = countdownReal;
         const now = Math.ceil(countdown);
         if (now !== prev && now > 0) AudioSys.count();
         if (countdown <= 0) {
+          raceStart = performance.now();
           AudioSys.go();
           phys.invuln = Math.max(phys.invuln, 1.5);
         }
@@ -564,8 +578,8 @@ const Game = (() => {
         if (onHud) onHud({ type: "count", value: countdown });
         if (window.VFX) VFX.update(dt, camera.position, 0);
       } else {
-        elapsed += dt;
-        timeLeft -= dt;
+        elapsed = Math.max(0, (performance.now() - raceStart) / 1000);
+        timeLeft = Math.max(0, level.timeLimit - elapsed);
         const road = World.onRoad(world, phys.x, phys.z);
         Cars.applyInput(phys, input, dt, road);
         World.updateTraffic(world, dt, phys);
@@ -577,7 +591,7 @@ const Game = (() => {
         }
         updateCheckpoints();
         if (!raceDone) updateRaceFinish();
-        updateParking(dt);
+        updateParking(rawDt);
         const slip = Math.max(phys.slip || 0, (input.brake ? 0.55 : 0) + (road ? 0 : 0.35));
         if (window.VFX) {
           if (slip > 0.35 && Math.abs(phys.speed) > 4) {
@@ -600,14 +614,14 @@ const Game = (() => {
         }
         if (world.parking && (level.type === "parking" || raceDone)) {
           const dist = Math.hypot(phys.x - world.parking.x, phys.z - world.parking.z);
-          if (dist < 8 && dist > 1.4 && Math.floor(elapsed * 4) !== Math.floor((elapsed - dt) * 4)) AudioSys.parkTick();
+          if (dist < 8 && dist > 1.4 && Math.floor(elapsed * 4) !== Math.floor((elapsed - rawDt) * 4)) AudioSys.parkTick();
         }
         if (timeLeft <= 0) fail("TIME UP");
         if (phys.crashes >= 12) fail("TOO MUCH DAMAGE");
         if (!running) break;
       }
       }
-      updateCamera(visualDt);
+      updateCamera(Math.max(FIXED_DT, Math.min(0.25, rawDt)));
       drawMinimap();
       if (onHud) {
         onHud({
@@ -628,7 +642,7 @@ const Game = (() => {
         });
       }
     } else if (phys) {
-      updateCamera(visualDt);
+      updateCamera(Math.max(FIXED_DT, Math.min(0.25, rawDt)));
     }
 
     renderFrame(scene, camera);
@@ -680,6 +694,21 @@ const Game = (() => {
     });
     window.addEventListener("pointerdown", () => AudioSys.unlock(), { passive: true });
   }
+
+  window.__APEX_DEBUG = {
+    snapshot() {
+      return {
+        running,
+        paused,
+        quality,
+        fps: fpsShown,
+        car: phys ? { x: phys.x, y: phys.y, z: phys.z, heading: phys.heading, speed: phys.speed } : null,
+        camera: camera ? { x: camera.position.x, y: camera.position.y, z: camera.position.z, fov: camera.fov } : null,
+        level: level ? { n: level.n, type: level.type } : null,
+        sceneObjects: scene ? scene.children.length : 0,
+      };
+    }
+  };
 
   return {
     init() {

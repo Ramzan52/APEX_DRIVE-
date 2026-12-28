@@ -1,4 +1,4 @@
-const CACHE = "apex-drive-v26";
+const CACHE = "apex-drive-v31";
 const SHELL = [
   "./",
   "./index.html",

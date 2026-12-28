@@ -82,16 +82,22 @@ const Assets = {
   loader: null,
   ktx2: null,
 
-  cloneCar(model, low) {
-    const pack = this.cars[model] || (low ? this.carsLow[model] : null) || this.carsLow[model];
+  cloneCar(model, low, castShadows) {
+    const pack = this.cars[model]
+      || (low ? this.carsLow[model] : null)
+      || this.carsLow[model]
+      || this.cars["sport-sedan"]
+      || this.cars["hot-hatchback"]
+      || this.cars["ferrari"]
+      || Object.values(this.cars)[0];
     if (!pack) return null;
     const root = SkeletonUtils.clone(pack.scene);
     root.userData.sharedAsset = true;
     root.traverse((obj) => {
       obj.userData.sharedAsset = true;
       if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
+        obj.castShadow = castShadows !== false;
+        obj.receiveShadow = castShadows !== false;
         if (obj.material) {
           obj.material = Array.isArray(obj.material)
             ? obj.material.map((m) => m.clone())
@@ -192,12 +198,12 @@ const Assets = {
     });
   },
 
-  async runJobs(jobs, onProgress, label) {
+  async runJobs(jobs, onProgress, label, maxConcurrency) {
     const texLoader = new THREE.TextureLoader();
     const grass = this.grass || {};
     const asphalt = this.asphalt || {};
     let done = 0;
-    const limit = MOBILE ? 3 : 5;
+    const limit = maxConcurrency || (MOBILE ? 3 : 5);
     let cursor = 0;
 
     const work = async () => {
@@ -265,20 +271,15 @@ const Assets = {
     this.ready = true;
     if (onProgress) onProgress(100, "Ready");
 
-    const rest = [];
-    HERO_CARS.filter((name) => !criticalHero.includes(name)).forEach((name) => rest.push({ kind: "hero", name, url: `assets/cars/hero/${name}.glb` }));
-    if (!MOBILE) {
-      FALLBACK_CARS.forEach((name) => {
-        rest.push({ kind: "car", name, url: `assets/cars/${name}.glb`, low: false });
-        rest.push({ kind: "car", name, url: `assets/cars/${name}-lod2.glb`, low: true });
-      });
-      rest.push({ kind: "car", name: "estate-car", url: "assets/cars/estate-car-lod2.glb", low: true });
-    }
-    const idleLoad = () => {
-      this.background = rest.length ? this.runJobs(rest, null, "") : Promise.resolve();
+    const trafficModels = ["muscle-coupe", "rear-engine-sports-coupe", "mid-engine-supercar"];
+    const rest = trafficModels
+      .filter((name) => !this.cars[name])
+      .map((name) => ({ kind: "hero", name, url: `assets/cars/hero/${name}.glb` }));
+    const loadTraffic = () => {
+      this.background = this.runJobs(rest, null, "", 1);
     };
-    if ("requestIdleCallback" in window) window.requestIdleCallback(idleLoad, { timeout: 2500 });
-    else setTimeout(idleLoad, 1800);
+    if ("requestIdleCallback" in window) window.requestIdleCallback(loadTraffic, { timeout: 3000 });
+    else setTimeout(loadTraffic, 1800);
   },
 };
 
