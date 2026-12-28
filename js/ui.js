@@ -1,11 +1,23 @@
 const UI = (() => {
   const screens = ["menu", "profile", "levels", "garage", "settings", "briefing", "pause", "result"];
-  let selectedAvatar = "🏎️";
+  const MARKS = [
+    { id: "brass", color: "#d4a054" },
+    { id: "red", color: "#c4534a" },
+    { id: "steel", color: "#8d97a3" },
+    { id: "forest", color: "#6f8f62" },
+    { id: "navy", color: "#4d6d8c" },
+    { id: "ivory", color: "#e6dcc8" },
+    { id: "copper", color: "#b56a45" },
+    { id: "slate", color: "#5c6168" },
+  ];
+  let selectedAvatar = "brass";
   let chapter = 1;
   let filter = "all";
   let pendingLevel = 1;
   let lastResult = null;
   let touchUsed = false;
+  let current = "menu";
+  let confirmFn = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -16,12 +28,47 @@ const UI = (() => {
     setTimeout(() => t.classList.remove("show"), 1800);
   }
 
+  function markOf(avatar) {
+    return MARKS.find((m) => m.id === avatar) || MARKS[0];
+  }
+
+  function initials(name) {
+    const clean = (name || "?").trim();
+    if (!clean) return "?";
+    const parts = clean.split(/\s+/);
+    if (parts.length > 1) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return clean.slice(0, 2).toUpperCase();
+  }
+
+  function paintAvatar(el, profile) {
+    const mark = markOf(profile && profile.avatar);
+    el.style.background = mark.color;
+    el.style.color = mark.id === "ivory" ? "#16120c" : "#16120c";
+    el.textContent = profile ? initials(profile.name) : "AD";
+  }
+
+  function ask(title, text, onYes) {
+    confirmFn = onYes;
+    $("confirm-title").textContent = title;
+    $("confirm-text").textContent = text;
+    $("confirm").classList.remove("hidden");
+  }
+
+  function closeConfirm() {
+    confirmFn = null;
+    $("confirm").classList.add("hidden");
+  }
+
   function show(name) {
+    current = name || "menu";
     screens.forEach((s) => $("screen-" + s).classList.remove("active"));
     if (name && $("screen-" + name)) $("screen-" + name).classList.add("active");
     $("hud").classList.toggle("hidden", name !== "play");
     const playing = name === "play" || name === "pause";
-    Game.showTouch(playing && touchUsed);
+    const coarse = window.APEX_MOBILE || touchUsed || (window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    Game.showTouch(playing && coarse);
+    const rotate = document.getElementById("rotate-hint");
+    if (rotate) rotate.classList.toggle("hidden", !(playing && coarse && window.innerHeight > window.innerWidth));
     if (name === "play") Game.setMode("play");
     else if (name === "pause") Game.setMode("play");
     else Game.setMode("menu");
@@ -37,17 +84,28 @@ const UI = (() => {
 
   function renderMenu() {
     const p = Save.active();
-    $("menu-avatar").textContent = p ? p.avatar : "?";
-    $("menu-name").textContent = p ? p.name : "No Profile";
+    paintAvatar($("menu-avatar"), p);
+    $("menu-name").textContent = p ? p.name : "No driver";
     $("menu-meta").textContent = p
-      ? "Level " + p.unlocked + " · ★ " + Save.starsOf(p) + " · " + Save.completedCount(p) + "/500"
-      : "Create a driver profile";
+      ? Save.completedCount(p) + " cleared · " + Save.starsOf(p) + " stars"
+      : "Create a profile to save progress";
+    const spec = Cars.byId((p && p.selectedCar) || "coupe");
+    $("menu-car").textContent = spec.name;
+    const done = p ? Save.completedCount(p) : 0;
+    $("menu-progress").style.width = (done / 5) + "%";
+    if (p) {
+      const lv = Levels.get(p.unlocked);
+      $("menu-next").textContent = "Level " + String(p.unlocked).padStart(3, "0") + " · " + lv.chapter.name;
+    } else {
+      $("menu-next").textContent = "Start from the first event";
+    }
   }
 
   function renderProfile() {
     const row = $("avatar-row");
-    const avatars = ["🏎️", "🏁", "🔥", "💎", "👑", "⚡", "🛡️", "🌙"];
-    row.innerHTML = avatars.map((a) => `<button class="avatar-pick ${a === selectedAvatar ? "active" : ""}" data-av="${a}">${a}</button>`).join("");
+    row.innerHTML = MARKS.map((m) =>
+      `<button class="avatar-pick ${m.id === selectedAvatar ? "active" : ""}" data-av="${m.id}" style="background:${m.color}" aria-label="${m.id}"></button>`
+    ).join("");
     row.querySelectorAll(".avatar-pick").forEach((b) => {
       b.onclick = () => { selectedAvatar = b.dataset.av; renderProfile(); };
     });
@@ -57,17 +115,23 @@ const UI = (() => {
     else {
       list.innerHTML = data.profiles.map((p) => `
         <div class="profile-card ${p.id === data.activeId ? "active" : ""}">
-          <div><b>${p.avatar} ${p.name}</b><div class="chip-meta">Unlocked ${p.unlocked} · ★ ${Save.starsOf(p)}</div></div>
           <div>
-            <button class="btn" data-sel="${p.id}">USE</button>
-            <button class="btn" data-del="${p.id}">DEL</button>
+            <div class="chip-name">${p.name}</div>
+            <div class="chip-meta">Unlocked ${p.unlocked} · ${Save.starsOf(p)} stars</div>
+          </div>
+          <div class="profile-actions">
+            <button class="btn" data-sel="${p.id}">Use</button>
+            <button class="btn" data-del="${p.id}">Delete</button>
           </div>
         </div>`).join("");
       list.querySelectorAll("[data-sel]").forEach((b) => b.onclick = () => {
         Save.selectProfile(b.dataset.sel); renderProfile(); renderMenu(); Game.refreshShowroom(); toast("Profile loaded");
       });
       list.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
-        Save.deleteProfile(b.dataset.del); renderProfile(); renderMenu();
+        const target = data.profiles.find((p) => p.id === b.dataset.del);
+        ask("Delete driver", "Remove " + (target ? target.name : "this driver") + " and its saved career?", () => {
+          Save.deleteProfile(b.dataset.del); renderProfile(); renderMenu(); Game.refreshShowroom();
+        });
       });
     }
     const p = Save.active();
@@ -81,9 +145,9 @@ const UI = (() => {
 
   function renderLevels() {
     const p = Save.active();
-    $("levels-stars").textContent = "★ " + Save.starsOf(p);
+    $("levels-stars").textContent = Save.starsOf(p) + " stars";
     $("chapter-bar").innerHTML = Levels.CHAPTERS.map((c) =>
-      `<button class="chip ${c.id === chapter ? "active" : ""}" data-ch="${c.id}">${c.id}. ${c.name}</button>`
+      `<button class="chip ${c.id === chapter ? "active" : ""}" data-ch="${c.id}">${String(c.id).padStart(2, "0")}  ${c.name}</button>`
     ).join("");
     $("chapter-bar").querySelectorAll("[data-ch]").forEach((b) => b.onclick = () => {
       chapter = +b.dataset.ch; renderLevels();
@@ -93,17 +157,20 @@ const UI = (() => {
       b.onclick = () => { filter = b.dataset.filter; renderLevels(); };
     });
     const ch = Levels.CHAPTERS[chapter - 1];
+    const unlocked = p ? p.unlocked : 1;
+    $("chapter-meta").textContent = ch.name + "  ·  Events " + ch.from + "–" + ch.to + "  ·  Next unlock " + unlocked;
     let html = "";
     for (let n = ch.from; n <= ch.to; n++) {
       const lv = Levels.get(n);
       if (filter !== "all" && lv.type !== filter) continue;
-      const unlocked = Save.isUnlocked(n);
+      const open = Save.isUnlocked(n);
       const save = Save.levelSave(n);
       const stars = save ? "★".repeat(save.stars) + "☆".repeat(3 - save.stars) : "☆☆☆";
-      html += `<div class="level-card ${unlocked ? "" : "locked"}" data-lv="${n}">
+      const currentLv = p && n === p.unlocked ? "current" : "";
+      html += `<div class="level-card ${open ? "" : "locked"} ${currentLv}" data-lv="${n}">
         <div class="n">${String(n).padStart(3, "0")}</div>
         <div class="t">${lv.type}</div>
-        <div class="s">${unlocked ? stars : "LOCK"}</div>
+        <div class="s">${open ? stars : "Locked"}</div>
       </div>`;
     }
     $("level-grid").innerHTML = html;
@@ -116,19 +183,30 @@ const UI = (() => {
     });
   }
 
+  function meter(label, value, max) {
+    const pct = Math.max(8, Math.min(100, (value / max) * 100));
+    return `<div class="meter"><span>${label}</span><i><b style="width:${pct}%"></b></i></div>`;
+  }
+
   function renderGarage() {
     const p = Save.active();
     const stars = Save.starsOf(p);
-    $("garage-stars").textContent = "★ " + stars;
+    $("garage-stars").textContent = stars + " stars";
     $("garage-grid").innerHTML = Cars.LIST.map((c) => {
       const locked = stars < c.unlock;
       const selected = p && p.selectedCar === c.id;
       return `<div class="car-card ${locked ? "locked" : ""} ${selected ? "selected" : ""}" data-car="${c.id}">
-        <h3>${c.name}</h3>
-        <div class="car-swatch" style="background:#${c.color.toString(16).padStart(6, "0")}"></div>
-        <p>${c.desc}</p>
-        <p>SPD ${c.speed.toFixed(2)} · ACC ${c.accel.toFixed(2)}</p>
-        <p>${locked ? "Unlock at ★ " + c.unlock : selected ? "SELECTED" : "SELECT"}</p>
+        <img src="assets/preview/${c.model}.webp" alt="${c.name}" />
+        <div>
+          <h3>${c.name}</h3>
+          <p>${c.desc}</p>
+          <div class="meters">
+            ${meter("Speed", c.speed, 1.28)}
+            ${meter("Accel", c.accel, 1.22)}
+            ${meter("Grip", c.grip, 1.10)}
+          </div>
+          <div class="car-state">${locked ? "Unlock at " + c.unlock + " stars" : selected ? "Selected" : "Select"}</div>
+        </div>
       </div>`;
     }).join("");
     $("garage-grid").querySelectorAll(".car-card").forEach((card) => {
@@ -138,6 +216,7 @@ const UI = (() => {
         Save.selectCar(spec.id);
         Game.refreshShowroom();
         renderGarage();
+        renderMenu();
         toast(spec.name + " selected");
       };
     });
@@ -147,6 +226,8 @@ const UI = (() => {
     const s = Save.settings();
     $("set-music").value = Math.round(s.music * 100);
     $("set-sfx").value = Math.round(s.sfx * 100);
+    $("music-val").textContent = $("set-music").value;
+    $("sfx-val").textContent = $("set-sfx").value;
     $("set-quality").value = s.quality;
     $("set-shadows").checked = !!s.shadows;
   }
@@ -154,9 +235,9 @@ const UI = (() => {
   function openBriefing(n) {
     pendingLevel = n;
     const lv = Levels.get(n);
-    $("brief-kicker").textContent = "LEVEL " + String(n).padStart(3, "0") + " · " + lv.chapter.name.toUpperCase();
+    $("brief-kicker").textContent = "Level " + String(n).padStart(3, "0") + "  ·  " + lv.chapter.name;
     $("brief-title").textContent = lv.title;
-    $("brief-tags").innerHTML = `<span class="tag">${lv.type.toUpperCase()}</span><span class="tag">TIME ${lv.timeLimit}s</span><span class="tag">PAR ${lv.parTime}s</span>`;
+    $("brief-tags").innerHTML = `<span class="tag">${lv.type}</span><span class="tag">Time ${lv.timeLimit}s</span><span class="tag">Par ${lv.parTime}s</span>`;
     $("brief-desc").textContent = lv.desc;
     $("brief-criteria").innerHTML = lv.criteria.map((c) => `<li>${c}</li>`).join("");
     show("briefing");
@@ -169,8 +250,26 @@ const UI = (() => {
     return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
   }
 
+  function goBack() {
+    if (!$("confirm").classList.contains("hidden")) { closeConfirm(); return; }
+    if (current === "pause") { Game.setPaused(false); show("play"); return; }
+    if (current === "play") { Game.setPaused(true); show("pause"); return; }
+    if (current === "briefing") { renderLevels(); show("levels"); return; }
+    if (current === "result") { renderLevels(); show("levels"); return; }
+    if (current !== "menu") { Game.stopToMenu(); renderMenu(); show("menu"); AudioSys.startMusic(); }
+  }
+
   function bind() {
     window.addEventListener("touchstart", () => { touchUsed = true; }, { passive: true });
+    window.addEventListener("resize", () => {
+      if (current === "play" || current === "pause") show(current);
+    });
+    const installHint = $("install-hint");
+    if (installHint) {
+      const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const standalone = window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+      installHint.style.display = iOS && !standalone ? "" : "none";
+    }
     document.body.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
@@ -182,13 +281,19 @@ const UI = (() => {
         if (!requireProfile()) return;
         openBriefing(Save.active().unlocked);
       }
-      if (a === "levels") { if (!requireProfile()) return; Game.stopToMenu(); renderLevels(); show("levels"); }
+      if (a === "levels") {
+        if (!requireProfile()) return;
+        Game.stopToMenu();
+        chapter = Levels.chapterOf(Save.active().unlocked).id;
+        renderLevels();
+        show("levels");
+      }
       if (a === "garage") { if (!requireProfile()) return; renderGarage(); show("garage"); }
       if (a === "profile") { renderProfile(); show("profile"); }
       if (a === "settings") { renderSettings(); show("settings"); }
       if (a === "pause") { Game.setPaused(true); show("pause"); }
       if (a === "resume") { Game.setPaused(false); show("play"); }
-      if (a === "restart") { Game.restart(); show("play"); }
+      if (a === "restart") { Game.restart().then(() => show("play")); }
     });
 
     $("btn-create-profile").onclick = () => {
@@ -199,16 +304,21 @@ const UI = (() => {
       renderProfile(); renderMenu(); Game.refreshShowroom();
       toast("Profile saved");
     };
+    $("profile-name").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("btn-create-profile").click();
+    });
 
-    $("btn-start-level").onclick = () => {
+    $("btn-start-level").onclick = async () => {
       AudioSys.stopMusic();
-      Game.startLevel(pendingLevel);
+      $("btn-start-level").disabled = true;
+      await Game.startLevel(pendingLevel);
+      $("btn-start-level").disabled = false;
       $("hud-level").textContent = String(pendingLevel).padStart(3, "0");
       $("hud-time").textContent = "00:00";
       show("play");
     };
 
-    $("btn-retry").onclick = () => { Game.restart(); show("play"); };
+    $("btn-retry").onclick = async () => { await Game.restart(); show("play"); };
     $("btn-next").onclick = () => {
       const n = lastResult && lastResult.level ? lastResult.level.n + 1 : 1;
       if (n > 500) { Game.stopToMenu(); renderMenu(); show("menu"); return; }
@@ -219,17 +329,37 @@ const UI = (() => {
     ["set-music", "set-sfx"].forEach((id) => {
       $(id).oninput = () => {
         Save.setSettings({ music: $("set-music").value / 100, sfx: $("set-sfx").value / 100 });
+        $("music-val").textContent = $("set-music").value;
+        $("sfx-val").textContent = $("set-sfx").value;
         AudioSys.applyVolumes();
       };
     });
     $("set-quality").onchange = () => Save.setSettings({ quality: $("set-quality").value });
     $("set-shadows").onchange = () => Save.setSettings({ shadows: $("set-shadows").checked });
     $("btn-reset-progress").onclick = () => {
-      if (!Save.active()) return;
-      Save.resetProgress();
-      toast("Progress reset");
-      renderMenu();
+      if (!Save.active()) { toast("No active profile"); return; }
+      ask("Reset progress", "Stars, unlocks, and credits for this driver will be cleared.", () => {
+        Save.resetProgress();
+        toast("Progress reset");
+        renderMenu();
+      });
     };
+
+    $("confirm-no").onclick = closeConfirm;
+    $("confirm-yes").onclick = () => {
+      const fn = confirmFn;
+      closeConfirm();
+      if (fn) fn();
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); goBack(); }
+      if (e.key === "Enter" && current === "briefing") $("btn-start-level").click();
+      if (e.key === "Enter" && current === "menu" && document.activeElement === document.body) {
+        const play = document.querySelector('#screen-menu [data-action="play"]');
+        if (play) play.click();
+      }
+    });
   }
 
   function hud(ev) {
@@ -239,6 +369,8 @@ const UI = (() => {
       $("hud-gear").textContent = ev.gear;
       $("hud-obj").textContent = ev.obj;
       $("hud-nitro").style.width = ev.nitro * 100 + "%";
+      const bar = $("hud-speed-bar");
+      if (bar) bar.style.width = Math.min(100, ev.speed / 2.2) + "%";
     }
     if (ev.type === "msg") {
       $("hud-msg").textContent = ev.text;
@@ -260,7 +392,7 @@ const UI = (() => {
     $("minimap").style.display = "none";
     $("hud").classList.add("hidden");
     if (res.win) {
-      $("result-kicker").textContent = "LEVEL COMPLETE";
+      $("result-kicker").textContent = "Event complete";
       $("result-title").textContent = res.level.title;
       $("result-stars").textContent = "★".repeat(res.stars) + "☆".repeat(3 - res.stars);
       $("result-stats").innerHTML = `
@@ -271,11 +403,11 @@ const UI = (() => {
       $("result-unlock").textContent = next <= 500 ? "Level " + next + " unlocked" : "Championship complete";
       $("btn-next").style.display = next <= 500 ? "" : "none";
     } else {
-      $("result-kicker").textContent = "LEVEL FAILED";
+      $("result-kicker").textContent = "Event failed";
       $("result-title").textContent = res.reason;
       $("result-stars").textContent = "☆☆☆";
       $("result-stats").innerHTML = `<div class="stat"><b>${res.time.toFixed(1)}s</b><span>Time</span></div>`;
-      $("result-unlock").textContent = "Retry to unlock progress";
+      $("result-unlock").textContent = "Retry to keep your progress moving";
       $("btn-next").style.display = "none";
     }
     show("result");

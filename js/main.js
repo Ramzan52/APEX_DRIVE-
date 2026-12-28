@@ -13,7 +13,7 @@
   }
 
   try {
-    progress(6, "Loading real-world cars and skies...");
+    progress(6, "Loading cars, skies, and roads");
     await Assets.load(progress);
   } catch (err) {
     console.warn(err);
@@ -28,4 +28,8 @@
   UI.show("menu");
   AudioSys.startMusic();
   setTimeout(() => document.getElementById("loader").classList.add("hide"), 280);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 })();

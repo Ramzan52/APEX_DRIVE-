@@ -1,13 +1,13 @@
 const Cars = (() => {
   const LIST = [
-    { id: "coupe", name: "City Hatch", model: "hatchback", color: 0xc41e3a, unlock: 0, speed: 1.00, accel: 1.00, grip: 1.00, desc: "Compact daily driver with sharp city manners" },
-    { id: "sport", name: "V8 Fastback", model: "muscle-car", color: 0x111111, unlock: 30, speed: 1.08, accel: 1.10, grip: 0.98, desc: "Long-hood muscle with heavy throttle" },
-    { id: "gt", name: "Touring Sedan", model: "family-sedan", color: 0x1c3d66, unlock: 80, speed: 1.14, accel: 1.06, grip: 1.08, desc: "Stable grand tourer for fast roads" },
-    { id: "super", name: "Classic Coupe", model: "classic-coupe", color: 0x0d4a32, unlock: 150, speed: 1.20, accel: 1.16, grip: 1.02, desc: "Low grand tourer with a long bonnet" },
-    { id: "hyper", name: "Apex Supercar", model: "supercar", color: 0xff6a00, unlock: 300, speed: 1.28, accel: 1.22, grip: 1.10, desc: "Mid-engine exotic, championship pace" },
+    { id: "coupe", name: "Hot Hatch", model: "hot-hatchback", color: 0xc41e3a, unlock: 0, speed: 1.00, accel: 1.00, grip: 1.00, desc: "Compact performance hatch with sharp city manners" },
+    { id: "sport", name: "V8 Muscle", model: "muscle-coupe", color: 0xff6a00, unlock: 30, speed: 1.08, accel: 1.10, grip: 0.98, desc: "Long-hood muscle with heavy throttle" },
+    { id: "gt", name: "Executive Sedan", model: "executive-sedan", color: 0x1c3d66, unlock: 80, speed: 1.14, accel: 1.06, grip: 1.08, desc: "Luxury four-door built for fast roads" },
+    { id: "super", name: "Grand Tourer", model: "grand-tourer", color: 0x7a1020, unlock: 150, speed: 1.20, accel: 1.16, grip: 1.02, desc: "Long-bonnet coupe with grand touring pace" },
+    { id: "hyper", name: "Mid-Engine Supercar", model: "mid-engine-supercar", color: 0xffc107, unlock: 300, speed: 1.28, accel: 1.22, grip: 1.10, desc: "Low exotic with championship pace" },
   ];
 
-  const TRAFFIC = ["hatchback", "suv", "pickup-truck", "estate-car", "family-sedan", "classic-coupe", "muscle-car"];
+  const TRAFFIC = ["sport-sedan", "luxury-suv", "electric-fastback", "rear-engine-sports-coupe", "executive-sedan", "hot-hatchback", "muscle-coupe"];
   const TRAFFIC_COLORS = [0xf2f2f2, 0x1f1f1f, 0xb42318, 0x1d4e89, 0xc0c6ce, 0x2f6f4e, 0xd4a017, 0x6b7280];
 
   function mat(color, metal, rough, emissive) {
@@ -82,10 +82,16 @@ const Cars = (() => {
         const n = (m.name || "").toLowerCase();
         if (n === "paint" || n === "paint_body" || n.indexOf("paint") === 0) {
           m.color.copy(c);
-          if (m.metalness != null) m.metalness = Math.max(m.metalness, 0.55);
-          if (m.roughness != null) m.roughness = Math.min(m.roughness, 0.28);
-          m.envMapIntensity = 1.35;
+          if (m.metalness != null) m.metalness = Math.max(m.metalness, 0.62);
+          if (m.roughness != null) m.roughness = Math.min(m.roughness, 0.22);
+          if (m.clearcoat != null) {
+            m.clearcoat = 1;
+            m.clearcoatRoughness = 0.06;
+          }
+          m.envMapIntensity = 1.7;
           m.needsUpdate = true;
+        } else if (m.envMapIntensity != null) {
+          m.envMapIntensity = Math.max(m.envMapIntensity || 1, 1.15);
         }
       });
     });
@@ -94,12 +100,15 @@ const Cars = (() => {
   function collectRig(root) {
     const wheels = [];
     const steers = [];
-    ["wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"].forEach((name) => {
+    ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR", "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"].forEach((name) => {
       const node = root.getObjectByName(name);
-      if (node) {
+      if (node && wheels.indexOf(node) < 0) {
+        node.rotation.reorder("YXZ");
         node.userData.restX = node.rotation.x;
         node.userData.restY = node.rotation.y;
         node.userData.restZ = node.rotation.z;
+        node.userData.facingY = node.rotation.y;
+        node.userData.hero = name.indexOf("Wheel_") === 0;
         node.userData.spin = 0;
         wheels.push(node);
       }
@@ -143,6 +152,8 @@ const Cars = (() => {
     car.userData.steers = rig.steers;
     car.userData.body = body;
     car.userData.model = model;
+    car.userData.heroRig = rig.wheels.some((w) => w.userData.hero);
+    car.userData.roll = 0;
     if (opts.lights) addHeadlights(car);
     return car;
   }
@@ -150,7 +161,7 @@ const Cars = (() => {
   function trafficMesh(index) {
     const model = TRAFFIC[index % TRAFFIC.length];
     const color = TRAFFIC_COLORS[index % TRAFFIC_COLORS.length];
-    return createMesh(color, { model, low: true });
+    return createMesh(color, { model, low: false });
   }
 
   function createPhysics(spec) {
@@ -210,6 +221,15 @@ const Cars = (() => {
   function spinRig(mesh, speed, steer, dt) {
     const wheels = mesh.userData.wheels || [];
     const steers = mesh.userData.steers || [];
+    if (mesh.userData.heroRig) {
+      mesh.userData.roll = (mesh.userData.roll || 0) + speed * dt / 0.34;
+      wheels.forEach((w, i) => {
+        w.rotation.order = "YXZ";
+        const face = w.userData.facingY || 0;
+        w.rotation.set(i % 2 ? -mesh.userData.roll : mesh.userData.roll, face + (i < 2 ? steer * 0.42 : 0), 0);
+      });
+      return;
+    }
     wheels.forEach((w, i) => {
       w.rotateX(speed * dt * 2.55);
       if (!steers.length && i < 2) w.rotation.y = (w.userData.restY || 0) + steer * 0.42;

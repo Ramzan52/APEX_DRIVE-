@@ -64,30 +64,26 @@ const World = (() => {
   function applyAtmosphere(scene, theme, renderer) {
     if (window.Assets && Assets.ready) Assets.applySky(scene, renderer, theme.skyMap, theme.night);
     else scene.background = new THREE.Color(theme.sky);
-    scene.fog = new THREE.Fog(theme.fog, theme.night ? 45 : 70, theme.night ? 170 : 240);
+    scene.fog = new THREE.Fog(theme.fog, theme.night ? 55 : 90, theme.night ? 210 : 280);
   }
 
   function ground(scene, theme, size) {
-    const tex = grassTexture(theme);
-    tex.repeat.set(size / 14, size / 14);
-    const g = new THREE.Mesh(
-      new THREE.CircleGeometry(size, 64),
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        color: theme.ground,
-        roughness: 0.96,
-        metalness: 0.02,
-      })
-    );
+    const mat = window.Assets && Assets.ready ? Assets.makeGrassMaterial(theme) : new THREE.MeshStandardMaterial({
+      map: grassTexture(theme),
+      color: theme.ground,
+      roughness: 0.96,
+      metalness: 0.02,
+    });
+    const g = new THREE.Mesh(new THREE.CircleGeometry(size, 64), mat);
     g.rotation.x = -Math.PI / 2;
     g.receiveShadow = true;
     scene.add(g);
   }
 
   function building(rng, theme) {
-    if (window.Assets && Assets.props["apartment-block"] && rng() > 0.35) {
+    if (window.Assets && Assets.props["apartment-block"]) {
       const block = Assets.cloneProp("apartment-block");
-      const s = 0.55 + rng() * 0.35;
+      const s = 0.62 + rng() * 0.42;
       block.scale.setScalar(s);
       block.rotation.y = rng() * Math.PI * 2;
       return block;
@@ -156,7 +152,7 @@ const World = (() => {
   }
 
   function parkedCar(color, index) {
-    const m = Cars.createMesh(color, { model: Cars.TRAFFIC[(index || 0) % Cars.TRAFFIC.length], low: true });
+    const m = Cars.createMesh(color, { model: Cars.TRAFFIC[(index || 0) % Cars.TRAFFIC.length], low: false });
     m.userData.radius = 1.4;
     return m;
   }
@@ -182,7 +178,7 @@ const World = (() => {
 
   function asphaltMat(rx, ry) {
     if (window.Assets && Assets.ready) return Assets.makeAsphaltMaterial(rx, ry);
-    return new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.92, metalness: 0.04, side: THREE.DoubleSide });
+    return new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.62, metalness: 0.12, side: THREE.DoubleSide });
   }
 
   function buildRoad(scene, samples, width, theme) {
@@ -331,7 +327,7 @@ const World = (() => {
       const p = samples[idx];
       const gate = new THREE.Mesh(
         new THREE.TorusGeometry(width * 0.42, 0.12, 10, 28),
-        new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25 })
+        new THREE.MeshStandardMaterial({ color: 0xd4a054, emissive: 0xd4a054, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25 })
       );
       gate.position.set(p.x, 2.2, p.z);
       const nxt = samples[Math.min(samples.length - 1, idx + 2)];
@@ -350,11 +346,11 @@ const World = (() => {
     finishMesh.rotation.y = Math.atan2(finishNext.x - finish.x, finishNext.z - finish.z);
     scene.add(finishMesh);
 
-    const bCount = quality === "low" ? 10 : 16;
+    const bCount = quality === "low" ? 14 : 24;
     for (let i = 0; i < bCount; i++) {
       const b = building(rng, theme);
       const a = rng() * Math.PI * 2;
-      const r = 78 + rng() * 48;
+      const r = 62 + rng() * 52;
       b.position.x = Math.cos(a) * r;
       b.position.z = Math.sin(a) * r;
       scene.add(b);
@@ -452,7 +448,7 @@ const World = (() => {
     const bay = new THREE.Mesh(
       new THREE.PlaneGeometry(bayW, bayD),
       new THREE.MeshStandardMaterial({
-        color: 0x00e5ff, emissive: 0x00c8e0, emissiveIntensity: 0.55, transparent: true, opacity: 0.45,
+        color: 0xd4a054, emissive: 0xc4923e, emissiveIntensity: 0.55, transparent: true, opacity: 0.45,
       })
     );
     bay.rotation.x = -Math.PI / 2;
@@ -561,7 +557,7 @@ const World = (() => {
 
     const bay = new THREE.Mesh(
       new THREE.PlaneGeometry(bayW, bayD),
-      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00c8e0, emissiveIntensity: 0.7, transparent: true, opacity: 0.55 })
+      new THREE.MeshStandardMaterial({ color: 0xd4a054, emissive: 0xc4923e, emissiveIntensity: 0.7, transparent: true, opacity: 0.55 })
     );
     bay.rotation.x = -Math.PI / 2;
     bay.rotation.z = -heading;

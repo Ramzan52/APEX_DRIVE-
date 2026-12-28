@@ -1,11 +1,13 @@
 const Save = (() => {
   const KEY = "apex_drive_v1";
 
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+
   const defaultSettings = () => ({
     music: 0.55,
     sfx: 0.8,
-    quality: "high",
-    shadows: true,
+    quality: mobile ? "medium" : "high",
+    shadows: !mobile,
   });
 
   const emptyProfile = (name, avatar) => ({
