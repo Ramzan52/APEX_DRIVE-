@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
@@ -22,6 +23,7 @@ const HERO_CARS = [
   "mid-engine-supercar",
   "luxury-suv",
   "electric-fastback",
+  "ferrari",
 ];
 const FALLBACK_CARS = [
   "hatchback",
@@ -59,7 +61,7 @@ function prepTex(tex, srgb) {
 async function loadScript(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = src;
+    s.src = src + "?v=21";
     s.onload = resolve;
     s.onerror = reject;
     document.body.appendChild(s);
@@ -117,6 +119,8 @@ const Assets = {
   applySky(scene, renderer, skyName, night) {
     const tex = this.skies[skyName] || this.skies["scattered-cumulus"];
     if (!tex) return;
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
     scene.background = tex;
     if (!this.envMaps[skyName] && renderer) {
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -125,7 +129,7 @@ const Assets = {
     }
     scene.environment = this.envMaps[skyName] || null;
     const dusk = skyName === "golden-hour" || skyName === "dusk";
-    scene.environmentIntensity = night ? 0.78 : dusk ? 1.18 : 1.34;
+    scene.environmentIntensity = night ? 0.72 : dusk ? 1.12 : 1.26;
   },
 
   makeAsphaltMaterial(repeatX, repeatY) {
@@ -143,21 +147,31 @@ const Assets = {
       t.repeat.set(repeatX || 1, repeatY || 1);
       t.needsUpdate = true;
     });
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       map,
       normalMap,
       roughnessMap,
-      color: 0x9aa0a6,
-      roughness: 0.7,
+      color: 0x8e949a,
+      roughness: 0.68,
       metalness: 0.16,
-      envMapIntensity: 1.05,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.38,
+      envMapIntensity: 1.08,
       side: THREE.DoubleSide,
     });
   },
 
   makeGrassMaterial(theme) {
-    if (!this.grass) {
-      return new THREE.MeshStandardMaterial({ color: theme.ground, roughness: 0.95, metalness: 0.02 });
+    const sky = theme.skyMap || "";
+    const arid = sky === "desert-haze";
+    const snow = sky === "snowy-overcast";
+    const dry = sky === "clear-noon" || sky === "golden-hour" || sky === "overcast";
+    if (arid || snow || !this.grass) {
+      return new THREE.MeshStandardMaterial({
+        color: arid ? 0xc4a066 : snow ? 0xe6eef4 : dry ? theme.ground : theme.ground,
+        roughness: snow ? 0.76 : 0.96,
+        metalness: 0.02,
+      });
     }
     const map = this.grass.color.clone();
     const normalMap = this.grass.normal.clone();
@@ -166,13 +180,15 @@ const Assets = {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(28, 28);
     });
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       map,
       normalMap,
       roughnessMap,
-      color: theme.night ? 0x5d734c : 0x7aa85a,
-      roughness: 1,
+      color: theme.night ? 0x5d734c : dry ? 0xcbb98a : 0x7aa85a,
+      roughness: 0.92,
       metalness: 0.02,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.82,
     });
   },
 
@@ -220,21 +236,20 @@ const Assets = {
   },
 
   async load(onProgress) {
-    const canvas = document.createElement("canvas");
-    const probe = new THREE.WebGLRenderer({ canvas, antialias: false });
     this.ktx2 = new KTX2Loader()
-      .setTranscoderPath("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/basis/")
-      .detectSupport(probe);
-    probe.dispose();
+      .setTranscoderPath("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/basis/");
 
     this.loader = new GLTFLoader();
+    const draco = new DRACOLoader();
+    draco.setDecoderPath("assets/vendor/draco/");
+    this.loader.setDRACOLoader(draco);
     this.loader.setKTX2Loader(this.ktx2);
     this.loader.setMeshoptDecoder(MeshoptDecoder);
     if (MeshoptDecoder.ready) await MeshoptDecoder.ready;
 
     const profile = window.Save && Save.active();
     const selected = CarsSafeModel(profile);
-    const criticalHero = Array.from(new Set([selected, "hot-hatchback", "sport-sedan", "luxury-suv", "electric-fastback"]));
+    const criticalHero = Array.from(new Set([selected, "hot-hatchback", "ferrari"]));
     const critical = [];
     criticalHero.forEach((name) => critical.push({ kind: "hero", name, url: `assets/cars/hero/${name}.glb` }));
     PROPS.forEach((name) => critical.push({ kind: "prop", name, url: `assets/props/${name}.glb` }));
@@ -259,7 +274,11 @@ const Assets = {
       });
       rest.push({ kind: "car", name: "estate-car", url: "assets/cars/estate-car-lod2.glb", low: true });
     }
-    this.background = rest.length ? this.runJobs(rest, null, "") : Promise.resolve();
+    const idleLoad = () => {
+      this.background = rest.length ? this.runJobs(rest, null, "") : Promise.resolve();
+    };
+    if ("requestIdleCallback" in window) window.requestIdleCallback(idleLoad, { timeout: 2500 });
+    else setTimeout(idleLoad, 1800);
   },
 };
 
@@ -269,7 +288,7 @@ function CarsSafeModel(profile) {
     sport: "muscle-coupe",
     gt: "executive-sedan",
     super: "grand-tourer",
-    hyper: "mid-engine-supercar",
+    hyper: "ferrari",
   };
   return map[(profile && profile.selectedCar) || "coupe"] || "hot-hatchback";
 }

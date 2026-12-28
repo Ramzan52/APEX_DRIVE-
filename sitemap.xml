@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://ramzan52.github.io/APEX_DRIVE-/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://ramzan52.github.io/APEX_DRIVE-/icons/og-cover.png</image:loc>
+      <image:title>Apex Drive</image:title>
+      <image:caption>Apex Drive red hatchback in the championship showroom</image:caption>
+    </image:image>
+  </url>
+</urlset>

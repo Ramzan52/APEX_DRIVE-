@@ -12,8 +12,8 @@ const VFX = (() => {
   let overlay = null;
   let overlayCtx = null;
   let flashAmt = 0;
-  const MAX_PARTICLES = 180;
-  const MAX_SKIDS = 96;
+  const MAX_PARTICLES = 120;
+  const MAX_SKIDS = 72;
 
   function makeTex(draw) {
     const c = document.createElement("canvas");
@@ -332,7 +332,7 @@ const VFX = (() => {
       });
     },
     sparks(x, z) {
-      burst("spark", x, 0.45, z, 18, { size: 0.24 });
+      burst("spark", x, 0.45, z, 18, { size: 0.24, speed: 9, life: 0.52, spread: 0.7 });
     },
     flash(amount) {
       flashAmt = Math.max(flashAmt, amount || 0.4);
@@ -370,6 +370,7 @@ const VFX = (() => {
         p.mesh.position.y += p.vy * dt;
         p.mesh.position.z += p.vz * dt;
         p.mesh.scale.multiplyScalar(1 + dt * p.grow);
+        if (p.kind === "smoke") p.mesh.material.opacity *= 0.994;
         p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.55);
         if (p.life <= 0) {
           release(p);

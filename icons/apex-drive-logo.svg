@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Apex Drive</title>
+  <defs>
+    <linearGradient id="speed" x1="18" y1="210" x2="238" y2="46" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff3d18"/>
+      <stop offset="0.62" stop-color="#ff7848"/>
+      <stop offset="1" stop-color="#f4c95d"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="42" fill="#090a0c"/>
+  <path d="M35 178 92 61h67l63 117h-49l-13-27H90l-14 27H35Zm68-63h44l-22-44-22 44Z" fill="url(#speed)"/>
+  <path d="M110 195h116l-24 24H86l24-24Z" fill="#f3efe6"/>
+  <path d="M30 195h58l-24 24H6l24-24Z" fill="#65c9d7"/>
+</svg>

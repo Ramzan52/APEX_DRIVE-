@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ramzan52.github.io/APEX_DRIVE-/sitemap.xml

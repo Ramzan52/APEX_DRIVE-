@@ -20,6 +20,29 @@ const UI = (() => {
   let confirmFn = null;
 
   const $ = (id) => document.getElementById(id);
+  const LOCALES = {
+    en: { brandKicker: "Global championship", brandSub: "500 events across racing, parking, and mixed stages.", continueCareer: "Continue career", careerMap: "Career map", careerMapSub: "Chapters, stars, and unlocks", garage: "Garage", garageSub: "Select and inspect your car", drivers: "Drivers", driversSub: "Profiles and career stats", settings: "Settings", settingsSub: "Audio, graphics, and controls", noDriver: "No driver", profileHint: "Create a profile to save progress", menuNext: "Start from the first event" },
+    es: { brandKicker: "Campeonato mundial", brandSub: "500 eventos de velocidad, aparcamiento y pruebas mixtas.", continueCareer: "Continuar carrera", careerMap: "Mapa de carrera", careerMapSub: "Capítulos, estrellas y desbloqueos", garage: "Garaje", garageSub: "Selecciona y revisa tu coche", drivers: "Pilotos", driversSub: "Perfiles y estadísticas", settings: "Ajustes", settingsSub: "Audio, gráficos y controles", noDriver: "Sin piloto", profileHint: "Crea un perfil para guardar tu progreso", menuNext: "Empieza desde el primer evento" },
+    fr: { brandKicker: "Championnat mondial", brandSub: "500 épreuves de course, de stationnement et mixtes.", continueCareer: "Continuer la carrière", careerMap: "Carte de carrière", careerMapSub: "Chapitres, étoiles et déblocages", garage: "Garage", garageSub: "Choisir et examiner sa voiture", drivers: "Pilotes", driversSub: "Profils et statistiques", settings: "Paramètres", settingsSub: "Audio, graphismes et contrôles", noDriver: "Aucun pilote", profileHint: "Créez un profil pour sauvegarder", menuNext: "Commencer au premier événement" },
+    de: { brandKicker: "Globale Meisterschaft", brandSub: "500 Rennen, Parkmanöver und gemischte Events.", continueCareer: "Karriere fortsetzen", careerMap: "Karrierekarte", careerMapSub: "Kapitel, Sterne und Freischaltungen", garage: "Garage", garageSub: "Auto auswählen und prüfen", drivers: "Fahrer", driversSub: "Profile und Karrierewerte", settings: "Einstellungen", settingsSub: "Audio, Grafik und Steuerung", noDriver: "Kein Fahrer", profileHint: "Profil zum Speichern erstellen", menuNext: "Beim ersten Event beginnen" },
+    pt: { brandKicker: "Campeonato global", brandSub: "500 eventos de corrida, estacionamento e mistos.", continueCareer: "Continuar carreira", careerMap: "Mapa da carreira", careerMapSub: "Capítulos, estrelas e desbloqueios", garage: "Garagem", garageSub: "Selecione e veja seu carro", drivers: "Pilotos", driversSub: "Perfis e estatísticas", settings: "Definições", settingsSub: "Áudio, gráficos e controles", noDriver: "Sem piloto", profileHint: "Crie um perfil para guardar o progresso", menuNext: "Começar no primeiro evento" },
+    ar: { brandKicker: "بطولة عالمية", brandSub: "500 حدثاً في السباقات والركن والتحديات المختلطة.", continueCareer: "متابعة المسيرة", careerMap: "خريطة المسيرة", careerMapSub: "الفصول والنجوم والفتح", garage: "الكراج", garageSub: "اختر سيارتك وافحصها", drivers: "السائقون", driversSub: "الملفات وإحصاءات المسيرة", settings: "الإعدادات", settingsSub: "الصوت والرسوم والتحكم", noDriver: "لا يوجد سائق", profileHint: "أنشئ ملفاً لحفظ تقدمك", menuNext: "ابدأ من الحدث الأول" }
+  };
+
+  function applyLanguage(code) {
+    const locale = LOCALES[code] || LOCALES.en;
+    document.documentElement.lang = code === "en" ? "en-US" : code;
+    document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
+    if (!Save.active()) {
+      if ($("menu-name")) $("menu-name").textContent = locale.noDriver;
+      if ($("menu-meta")) $("menu-meta").textContent = locale.profileHint;
+      if ($("menu-next")) $("menu-next").textContent = locale.menuNext;
+    }
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      if (locale[key]) el.textContent = locale[key];
+    });
+  }
 
   function toast(msg) {
     const t = $("toast");
@@ -91,7 +114,7 @@ const UI = (() => {
     $("menu-meta").textContent = p
       ? Save.completedCount(p) + " cleared · " + Save.starsOf(p) + " stars"
       : "Create a profile to save progress";
-    const spec = Cars.byId((p && p.selectedCar) || "coupe");
+    const spec = Cars.byId((p && p.selectedCar) || "hyper");
     $("menu-car").textContent = spec.name;
     const done = p ? Save.completedCount(p) : 0;
     $("menu-progress").style.width = (done / 5) + "%";
@@ -231,6 +254,7 @@ const UI = (() => {
     $("music-val").textContent = $("set-music").value;
     $("sfx-val").textContent = $("set-sfx").value;
     $("set-quality").value = s.quality;
+    if ($("set-language")) $("set-language").value = s.language || "en";
     $("set-shadows").checked = !!s.shadows;
     if ($("set-haptics")) $("set-haptics").checked = s.haptics !== false;
     if ($("set-fps")) $("set-fps").checked = !!s.showFps;
@@ -268,6 +292,12 @@ const UI = (() => {
     ctx.beginPath();
     ctx.arc(cx, cy, 62, Math.PI * 0.75, Math.PI * 0.75 + rpmT * Math.PI * 1.5);
     ctx.stroke();
+    const slipT = Math.max(0, Math.min(1, arguments[2] || 0));
+    ctx.strokeStyle = slipT > 0.42 ? "rgba(196,83,74,0.9)" : "rgba(212,160,84,0.55)";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 48, Math.PI * 0.75, Math.PI * 0.75 + slipT * Math.PI * 1.5);
+    ctx.stroke();
     ctx.strokeStyle = "rgba(243,239,230,0.35)";
     ctx.lineWidth = 2;
     ctx.fillStyle = "rgba(243,239,230,0.55)";
@@ -289,7 +319,7 @@ const UI = (() => {
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(needle) * 58, cy + Math.sin(needle) * 58);
     ctx.stroke();
-    ctx.fillStyle = "#d4a054";
+    ctx.fillStyle = "#ff5a2a";
     ctx.beginPath();
     ctx.arc(cx, cy, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -323,6 +353,7 @@ const UI = (() => {
   }
 
   function bind() {
+    applyLanguage(Save.settings().language || "en");
     window.addEventListener("touchstart", () => { touchUsed = true; }, { passive: true });
     window.addEventListener("resize", () => {
       if (current === "play" || current === "pause") show(current);
@@ -398,6 +429,12 @@ const UI = (() => {
       };
     });
     $("set-quality").onchange = () => Save.setSettings({ quality: $("set-quality").value });
+    if ($("set-language")) $("set-language").onchange = () => {
+      const language = $("set-language").value;
+      Save.setSettings({ language });
+      applyLanguage(language);
+      toast(language === "ar" ? "تم تحديث اللغة" : "Language updated");
+    };
     $("set-shadows").onchange = () => Save.setSettings({ shadows: $("set-shadows").checked });
     if ($("set-haptics")) $("set-haptics").onchange = () => Save.setSettings({ haptics: $("set-haptics").checked });
     if ($("set-fps")) $("set-fps").onchange = () => Save.setSettings({ showFps: $("set-fps").checked });
@@ -439,7 +476,9 @@ const UI = (() => {
       $("hud-nitro").style.background = ev.nitro < 0.35 ? "#c4534a" : "";
       const bar = $("hud-speed-bar");
       if (bar) bar.style.width = Math.min(100, ev.speed / 2.2) + "%";
-      drawDial(ev.speed, ev.rpm);
+      const rpm = $("hud-rpm");
+      if (rpm) rpm.style.width = Math.max(8, Math.min(100, (ev.rpm || 0) * 100)) + "%";
+      drawDial(ev.speed, ev.rpm, ev.slip);
       const fpsEl = $("hud-fps");
       if (fpsEl) {
         fpsEl.classList.toggle("hidden", !ev.showFps);

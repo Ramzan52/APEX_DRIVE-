@@ -1,4 +1,4 @@
-const CACHE = "apex-drive-v11";
+const CACHE = "apex-drive-v26";
 const SHELL = [
   "./",
   "./index.html",
@@ -14,8 +14,29 @@ const SHELL = [
   "./js/ui.js",
   "./js/main.js",
   "./manifest.webmanifest",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon-32.png",
+  "./icons/favicon-48.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/og-cover.png",
+  "./404.html",
+  "./robots.txt",
+  "./sitemap.xml",
+  "./assets/preview/hot-hatchback.webp",
+  "./assets/preview/muscle-coupe.webp",
+  "./assets/preview/executive-sedan.webp",
+  "./assets/preview/grand-tourer.webp",
+  "./assets/preview/mid-engine-supercar.webp",
+  "./assets/preview/ferrari.webp",
+  "./icons/apex-drive-logo.svg",
+  "./assets/cars/hero/ferrari.glb",
+  "./assets/vendor/draco/draco_decoder.js",
+  "./assets/vendor/draco/draco_decoder.wasm",
+  "./assets/vendor/draco/draco_wasm_wrapper.js",
+  "./assets/vendor/draco/draco_decoder.js",
+  "./assets/vendor/draco/draco_decoder.wasm",
+  "./assets/vendor/draco/draco_wasm_wrapper.js",
 ];
 
 self.addEventListener("install", (event) => {

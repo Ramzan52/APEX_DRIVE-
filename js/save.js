@@ -6,10 +6,16 @@ const Save = (() => {
   const defaultSettings = () => ({
     music: 0.55,
     sfx: 0.8,
-    quality: mobile ? "medium" : "high",
+    quality: (() => {
+      const cores = navigator.hardwareConcurrency || 4;
+      const memory = navigator.deviceMemory || 4;
+      if (mobile) return cores >= 6 && memory >= 6 ? "high" : memory <= 3 ? "low" : "medium";
+      return cores >= 8 && memory >= 8 ? "high" : cores >= 4 ? "medium" : "low";
+    })(),
     shadows: !mobile,
     haptics: true,
     showFps: false,
+    language: "en",
   });
 
   const emptyProfile = (name, avatar) => ({

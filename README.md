@@ -1,6 +1,6 @@
-# APEX DRIVE
+# Apex Drive
 
-Production 3D racing and parking game with 500 events, driver profiles, saved progress, and mobile play.
+Free 3D racing and parking game with 500 events, driver profiles, saved progress, and mobile play.
 
 ## Play
 

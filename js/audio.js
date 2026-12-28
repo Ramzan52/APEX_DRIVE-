@@ -13,8 +13,15 @@ const AudioSys = (() => {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     musicGain = ctx.createGain();
     sfxGain = ctx.createGain();
-    musicGain.connect(ctx.destination);
-    sfxGain.connect(ctx.destination);
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -18;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.004;
+    compressor.release.value = 0.18;
+    musicGain.connect(compressor);
+    sfxGain.connect(compressor);
+    compressor.connect(ctx.destination);
     applyVolumes();
   }
 
@@ -194,7 +201,8 @@ const AudioSys = (() => {
       lastGear = gear;
     }
     const rpmBand = gear <= 1 ? 0 : (Math.abs(speed) * 3.6) % 34;
-    const rpm = 44 + Math.abs(speed) * 4.8 + throttle * 32 + rpmBand * 0.62 + gear * 3.4;
+    const idle = Math.abs(speed) < 1.2 ? 8 + Math.sin((ctx.currentTime || 0) * 38) * 2.4 : 0;
+    const rpm = 42 + idle + Math.abs(speed) * 4.8 + throttle * 32 + rpmBand * 0.62 + gear * 3.4;
     engineOscA.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.03);
     engineOscB.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.03);
     engineOscC.frequency.setTargetAtTime(rpm * 2.04, ctx.currentTime, 0.035);

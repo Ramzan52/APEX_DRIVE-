@@ -4,7 +4,7 @@ const Cars = (() => {
     { id: "sport", name: "V8 Muscle", model: "muscle-coupe", color: 0xff6a00, unlock: 30, speed: 1.08, accel: 1.10, grip: 0.98, desc: "Long-hood muscle with heavy throttle" },
     { id: "gt", name: "Executive Sedan", model: "executive-sedan", color: 0x1c3d66, unlock: 80, speed: 1.14, accel: 1.06, grip: 1.08, desc: "Luxury four-door built for fast roads" },
     { id: "super", name: "Grand Tourer", model: "grand-tourer", color: 0x7a1020, unlock: 150, speed: 1.20, accel: 1.16, grip: 1.02, desc: "Long-bonnet coupe with grand touring pace" },
-    { id: "hyper", name: "Mid-Engine Supercar", model: "mid-engine-supercar", color: 0xffc107, unlock: 300, speed: 1.28, accel: 1.22, grip: 1.10, desc: "Low exotic with championship pace" },
+    { id: "hyper", name: "458 Italia", model: "ferrari", color: 0xd81616, unlock: 300, speed: 1.28, accel: 1.22, grip: 1.10, desc: "Mid-engine Italian supercar with championship pace" },
   ];
 
   const TRAFFIC = ["sport-sedan", "luxury-suv", "electric-fastback", "rear-engine-sports-coupe", "executive-sedan", "hot-hatchback", "muscle-coupe"];
@@ -23,11 +23,11 @@ const Cars = (() => {
   function paint(color) {
     return new THREE.MeshPhysicalMaterial({
       color,
-      metalness: 0.68,
-      roughness: 0.2,
+      metalness: 0.58,
+      roughness: 0.26,
       clearcoat: 1,
-      clearcoatRoughness: 0.07,
-      reflectivity: 0.62,
+      clearcoatRoughness: 0.09,
+      reflectivity: 0.54,
     });
   }
 
@@ -52,11 +52,15 @@ const Cars = (() => {
     const car = new THREE.Group();
     const body = new THREE.Group();
     const paintMat = paint(color);
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.42, 4.2), paintMat);
-    chassis.position.y = 0.5;
+    const chassis = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 1.05, 4.35, 8), paintMat);
+    chassis.rotation.z = Math.PI / 2;
+    chassis.position.set(0, 0.62, 0);
+    chassis.scale.set(1, 0.38, 1);
     chassis.castShadow = true;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.46, 1.6), paintMat);
-    cabin.position.set(0, 0.92, -0.1);
+    const cabin = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 1.72, 8), paintMat);
+    cabin.rotation.z = Math.PI / 2;
+    cabin.position.set(0, 1.02, -0.18);
+    cabin.scale.set(1, 0.48, 0.72);
     const wheels = [];
     [[-0.84, 0.38, 1.28], [0.84, 0.38, 1.28], [-0.84, 0.38, -1.32], [0.84, 0.38, -1.32]].forEach((p) => {
       const w = wheel();
@@ -65,6 +69,14 @@ const Cars = (() => {
       wheels.push(w);
     });
     body.add(chassis, cabin);
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.34), mat(0x15171a, 0.7, 0.24));
+    spoiler.position.set(0, 1.18, -1.72);
+    body.add(spoiler);
+    [-0.78, 0.78].forEach((x) => {
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.18, 0.72), mat(0x08090b, 0.2, 0.72));
+      intake.position.set(x, 0.48, -0.42);
+      body.add(intake);
+    });
     car.add(body);
     car.userData.wheels = wheels;
     car.userData.steers = [];
@@ -80,10 +92,10 @@ const Cars = (() => {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       mats.forEach((m) => {
         const n = (m.name || "").toLowerCase();
-        if (n === "paint" || n === "paint_body" || n.indexOf("paint") === 0) {
+        if (n === "body" || n === "paint" || n === "paint_body" || n.indexOf("paint") === 0) {
           m.color.copy(c);
-          if (m.metalness != null) m.metalness = Math.max(m.metalness, 0.58);
-          if (m.roughness != null) m.roughness = Math.min(m.roughness, 0.24);
+          if (m.metalness != null) m.metalness = Math.max(m.metalness, 0.52);
+          if (m.roughness != null) m.roughness = Math.min(m.roughness, 0.28);
           if (m.clearcoat != null) {
             m.clearcoat = 1;
             m.clearcoatRoughness = 0.06;
@@ -100,7 +112,7 @@ const Cars = (() => {
   function collectRig(root) {
     const wheels = [];
     const steers = [];
-    ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR", "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"].forEach((name) => {
+    ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR", "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR", "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"].forEach((name) => {
       const node = root.getObjectByName(name);
       if (node && wheels.indexOf(node) < 0) {
         node.rotation.reorder("YXZ");
@@ -113,7 +125,7 @@ const Cars = (() => {
         wheels.push(node);
       }
     });
-    ["steer_FL", "steer_FR"].forEach((name) => {
+    ["steer_FL", "steer_FR", "wheel_fl", "wheel_fr"].forEach((name) => {
       const node = root.getObjectByName(name);
       if (node) {
         node.userData.restY = node.rotation.y;
@@ -140,6 +152,10 @@ const Cars = (() => {
     const fill = new THREE.PointLight(0xfff1c4, 0, 18);
     fill.position.set(0, 0.55, 5.4);
     car.add(left, left.target, right, right.target, glowL, glowR, fill);
+    left.shadow.mapSize.set(512, 512);
+    right.shadow.mapSize.set(512, 512);
+    left.shadow.bias = -0.0002;
+    right.shadow.bias = -0.0002;
     car.userData.lights = [left, right];
     car.userData.headGlow = [glowL, glowR];
     car.userData.headFill = fill;
@@ -168,6 +184,13 @@ const Cars = (() => {
     car.userData.brakeLights = [];
     car.userData.brakeGlow = [glowL, glowR];
     car.userData.brakeLamp = lamp;
+    const exhaustMat = new THREE.MeshBasicMaterial({ color: 0x7ca8b8, transparent: true, opacity: 0.16, blending: THREE.NormalBlending });
+    [-0.34, 0.34].forEach((x) => {
+      const exhaust = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), exhaustMat.clone());
+      exhaust.position.set(x, 0.28, -2.18);
+      exhaust.rotation.y = Math.PI / 2;
+      car.add(exhaust);
+    });
     car.userData.runLights = [];
   }
 
@@ -211,19 +234,19 @@ const Cars = (() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 128;
     const ctx = canvas.getContext("2d");
-    const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-    g.addColorStop(0, "rgba(0,0,0,0.55)");
-    g.addColorStop(0.55, "rgba(0,0,0,0.22)");
+    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    g.addColorStop(0, "rgba(0,0,0,0.62)");
+    g.addColorStop(0.42, "rgba(0,0,0,0.28)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     const tex = new THREE.CanvasTexture(canvas);
     const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.5, 4.8),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.9 })
+      new THREE.PlaneGeometry(2.7, 5.1),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.92 })
     );
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = 0.028;
+    mesh.position.y = 0.026;
     car.add(mesh);
     car.userData.contactShadow = mesh;
   }
@@ -298,6 +321,8 @@ const Cars = (() => {
       throttle: 0,
       slip: 0,
       idle: 0,
+      suspension: 0,
+      wheelGrip: 1,
     };
   }
 
@@ -319,47 +344,56 @@ const Cars = (() => {
     const maxR = 11.5;
     const accel = 30 * spec.accel;
     const brake = 36;
-    const drag = onRoad ? 0.38 : 1.22;
+    const drag = onRoad ? 0.36 : 1.28;
     const prev = p.speed;
     const throttleIn = input.throttle != null ? input.throttle : (input.up ? 1 : 0);
     const reverseIn = input.reverse != null ? input.reverse : (input.down ? 1 : 0);
     if (p.throttle == null) p.throttle = 0;
-    p.throttle += (throttleIn - p.throttle) * Math.min(1, dt * 7.2);
+    if (p.idle == null) p.idle = 0;
+    p.throttle += (throttleIn - p.throttle) * Math.min(1, dt * 6.4);
     const throttle = p.throttle;
     const reverse = reverseIn;
+    p.wheelGrip += (((onRoad ? 1 : 0.62) * spec.grip) - p.wheelGrip) * Math.min(1, dt * 5.5);
 
-    if (throttle > 0.03) p.speed += accel * (0.22 + 0.78 * throttle) * dt * (onRoad ? 1 : 0.72);
-    if (reverse > 0.04) p.speed -= (p.speed > 0.4 ? brake * reverse : accel * 0.68 * reverse) * dt;
-    if (throttle < 0.03 && reverse < 0.04) p.speed *= Math.pow(0.2, dt * drag);
-    if (input.brake) p.speed *= Math.pow(0.034, dt);
+    if (throttle > 0.03) p.speed += accel * (0.2 + 0.8 * throttle) * dt * (onRoad ? 1 : 0.68);
+    if (reverse > 0.04) p.speed -= (p.speed > 0.4 ? brake * reverse : accel * 0.64 * reverse) * dt;
+    if (throttle < 0.03 && reverse < 0.04) p.speed *= Math.pow(0.22, dt * drag);
+    if (input.brake) p.speed *= Math.pow(0.03, dt);
     p.speed = Math.max(-maxR, Math.min(maxF, p.speed));
 
     let steerTarget = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     if (input.steerAnalog != null && Math.abs(input.steerAnalog) > 0.06) steerTarget = -input.steerAnalog;
     const high = Math.min(1, Math.abs(p.speed) / maxF);
-    p.steer += (steerTarget - p.steer) * Math.min(1, dt * (10.4 - high * 5.1));
+    const steerResponse = input.brake ? 11.8 : 9.6 - high * 4.8;
+    p.steer += (steerTarget - p.steer) * Math.min(1, dt * steerResponse);
 
-    const speedFactor = Math.min(1, Math.abs(p.speed) / 4.8);
-    const lock = input.brake ? 2.15 : 1.78 - high * 0.62;
+    const speedFactor = Math.min(1, Math.abs(p.speed) / 4.4);
+    const lock = input.brake ? 2.05 : 1.7 - high * 0.68;
     const turn = p.steer * lock * speedFactor * Math.sign(p.speed || 1);
-    p.heading += turn * dt * (0.96 + (1 - high) * 0.5);
+    p.heading += turn * dt * (0.94 + (1 - high) * 0.48);
 
-    p.slip = Math.min(1, Math.abs(p.steer) * high * 0.85 + (onRoad ? 0 : 0.4) + (input.brake ? 0.25 : 0));
-    const grip = ((onRoad ? 11.2 : 3.4) * spec.grip) * (1 - p.slip * 0.32);
     const fx = Math.sin(p.heading);
     const fz = Math.cos(p.heading);
+    const lat = Math.abs(p.vx * fz - p.vz * fx);
+    const along = Math.abs(p.vx * fx + p.vz * fz);
+    const slide = along > 1.2 ? Math.min(1, lat / Math.max(2.4, along)) : 0;
+    p.slip = Math.min(1, Math.abs(p.steer) * high * 0.72 + slide * 0.85 + (onRoad ? 0 : 0.42) + (input.brake ? 0.22 : 0));
+    const grip = ((onRoad ? 10.6 : 3.1) * spec.grip) * (1 - p.slip * 0.38);
     p.vx += (fx * p.speed - p.vx) * Math.min(1, grip * dt);
     p.vz += (fz * p.speed - p.vz) * Math.min(1, grip * dt);
     p.x += p.vx * dt;
     p.z += p.vz * dt;
 
     const accelNow = (p.speed - prev) / Math.max(dt, 0.001);
-    p.pitch += ((-accelNow * 0.022) - p.pitch) * Math.min(1, dt * 9);
-    p.roll += ((-p.steer * Math.min(0.14, Math.abs(p.speed) * 0.0062)) - p.roll) * Math.min(1, dt * 9);
+    const pitchTarget = Math.max(-0.032, Math.min(0.032, -accelNow * 0.0048));
+    p.pitch += (pitchTarget - p.pitch) * Math.min(1, dt * 6.4);
+    const rollTarget = Math.max(-0.026, Math.min(0.026, -p.steer * Math.min(0.026, Math.abs(p.speed) * 0.0009)));
+    p.roll += (rollTarget - p.roll) * Math.min(1, dt * 7.2);
+    p.suspension += ((Math.sin(p.bob * 1.25) * Math.min(0.012, Math.abs(p.speed) * 0.00042) - p.suspension) * Math.min(1, dt * 10));
     p.bob += dt * (7.2 + Math.abs(p.speed) * 0.58);
-    p.idle += dt * 16;
-    const roadBob = Math.sin(p.bob) * Math.min(0.03, Math.abs(p.speed) * 0.0017);
-    const idleBob = Math.abs(p.speed) < 1.1 ? Math.sin(p.idle) * 0.0045 : 0;
+    p.idle += dt * 14;
+    const roadBob = Math.sin(p.bob) * Math.min(0.014, Math.abs(p.speed) * 0.0008);
+    const idleBob = Math.abs(p.speed) < 1.1 ? Math.sin(p.idle) * 0.005 : 0;
     p.y = roadBob + idleBob;
     p.wheelSpin += p.speed * dt * 2.55;
     p.braking = reverse > 0.08 || !!input.brake || p.speed < -0.3;
@@ -370,7 +404,7 @@ const Cars = (() => {
     const lo = bands[Math.max(0, gi - 1)] || 0;
     const hi = bands[gi] || 240;
     const inGear = gi > 0 ? Math.max(0, Math.min(1, (kmh - lo) / Math.max(8, hi - lo))) : 0.12;
-    p.rpm = Math.min(1, (p.gear === "N" ? 0.14 : 0.2 + inGear * 0.68) + throttle * 0.16);
+    p.rpm = Math.min(1, (p.gear === "N" ? 0.16 : 0.22 + inGear * 0.66) + throttle * 0.15);
     if (p.invuln > 0) p.invuln -= dt;
   }
 
@@ -396,12 +430,12 @@ const Cars = (() => {
   }
 
   function syncMesh(mesh, p, dt) {
-    mesh.position.set(p.x, p.y, p.z);
+    mesh.position.set(p.x, p.y + (p.suspension || 0), p.z);
     mesh.rotation.y = p.heading;
     spinRig(mesh, p.speed, p.steer, dt);
     if (mesh.userData.body) {
-      mesh.userData.body.rotation.z = p.roll;
-      mesh.userData.body.rotation.x = p.pitch;
+      mesh.userData.body.rotation.z = p.roll * 0.72;
+      mesh.userData.body.rotation.x = p.pitch * 0.72;
     }
     if (mesh.userData.steerWheel) {
       mesh.userData.steerWheel.rotation.z = (mesh.userData.steerWheel.userData.restZ || 0) + p.steer * 0.85;

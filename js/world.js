@@ -3,6 +3,14 @@ const World = (() => {
     return Levels.mulberry32(seed);
   }
 
+  function alignAlongTrack(mesh, from, to) {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    if (dx * dx + dz * dz < 1e-6) return false;
+    mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+    return true;
+  }
+
   function canvasTex(draw, size) {
     const c = document.createElement("canvas");
     c.width = c.height = size || 256;
@@ -39,32 +47,32 @@ const World = (() => {
   }
 
   function addLights(scene, theme, quality) {
-    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x10151f : 0x3a4630, theme.night ? 0.9 : 0.74);
+    const hemi = new THREE.HemisphereLight(theme.hemi, theme.night ? 0x10151f : 0x3a4630, theme.night ? 1.05 : 0.68);
     scene.add(hemi);
-    scene.add(new THREE.AmbientLight(theme.night ? 0x536684 : 0xfff4e4, theme.night ? 0.38 : 0.12));
-    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 1.22 : 2.62);
+    scene.add(new THREE.AmbientLight(theme.night ? 0x6d82a8 : 0xfff4e4, theme.night ? 0.48 : 0.1));
+    const sun = new THREE.DirectionalLight(theme.sun, theme.night ? 1.55 : 2.78);
     const dir = theme.sunDir || [0.35, 0.85, 0.25];
     sun.position.set(dir[0] * 80, dir[1] * 80, dir[2] * 80);
     sun.castShadow = quality !== "low";
     if (sun.castShadow) {
       const map = quality === "high" ? 2048 : 1024;
       sun.shadow.mapSize.set(map, map);
-      sun.shadow.camera.left = -34;
-      sun.shadow.camera.right = 34;
-      sun.shadow.camera.top = 34;
-      sun.shadow.camera.bottom = -34;
-      sun.shadow.camera.near = 4;
-      sun.shadow.camera.far = 140;
-      sun.shadow.bias = -0.00022;
-      sun.shadow.normalBias = 0.028;
-      sun.shadow.radius = quality === "high" ? 3.1 : 1.8;
+      sun.shadow.camera.left = -32;
+      sun.shadow.camera.right = 32;
+      sun.shadow.camera.top = 32;
+      sun.shadow.camera.bottom = -32;
+      sun.shadow.camera.near = 3.5;
+      sun.shadow.camera.far = 130;
+      sun.shadow.bias = -0.00024;
+      sun.shadow.normalBias = 0.026;
+      sun.shadow.radius = quality === "high" ? 4.2 : 1.9;
     }
     scene.add(sun);
     scene.add(sun.target);
-    const fill = new THREE.DirectionalLight(theme.night ? 0x7f96c4 : 0xa8bdd4, theme.night ? 0.34 : 0.36);
+    const fill = new THREE.DirectionalLight(theme.night ? 0x7f96c4 : 0xa8bdd4, theme.night ? 0.32 : 0.34);
     fill.position.set(-dir[0] * 40, 28, -dir[2] * 40);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.4 : 0.62);
+    const rim = new THREE.DirectionalLight(theme.night ? 0xff8a4a : 0xffe2b8, theme.night ? 0.38 : 0.64);
     rim.position.set(-dir[2] * 36, 16, dir[0] * 36);
     scene.add(rim);
     return { sun, hemi, fill, rim, sunDir: dir };
@@ -76,7 +84,7 @@ const World = (() => {
     wetRoads = !!(theme.night || theme.skyMap === "storm-clouds" || theme.skyMap === "overcast" || theme.skyMap === "snowy-overcast");
     if (window.Assets && Assets.ready) Assets.applySky(scene, renderer, theme.skyMap, theme.night);
     else scene.background = new THREE.Color(theme.sky);
-    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0051 : 0.0031);
+    scene.fog = new THREE.FogExp2(theme.fog, theme.night ? 0.0049 : 0.0029);
   }
 
   function ground(scene, theme, size) {
@@ -193,9 +201,13 @@ const World = (() => {
       ? Assets.makeAsphaltMaterial(rx, ry)
       : new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.62, metalness: 0.12, side: THREE.DoubleSide });
     if (wetRoads) {
-      mat.roughness = 0.26;
-      mat.metalness = 0.46;
-      mat.envMapIntensity = 1.55;
+      mat.roughness = 0.22;
+      mat.metalness = 0.52;
+      mat.envMapIntensity = 1.72;
+      if (mat.clearcoat != null) {
+        mat.clearcoat = 0.88;
+        mat.clearcoatRoughness = 0.12;
+      }
     }
     return mat;
   }
@@ -230,10 +242,16 @@ const World = (() => {
 
     const shoulder = new THREE.MeshStandardMaterial({
       color: theme.night ? 0x1c1a16 : theme.skyMap === "desert-haze" ? 0x8a7044 : 0x4a4638,
-      roughness: 0.96,
-      metalness: 0.03,
+      roughness: 0.97,
+      metalness: 0.02,
     });
-    scene.add(buildRibbon(samples, width + 2.4, 0, 0.012, shoulder));
+    scene.add(buildRibbon(samples, width + 2.8, 0, 0.01, shoulder));
+    const verge = new THREE.MeshStandardMaterial({
+      color: theme.night ? 0x161410 : theme.skyMap === "desert-haze" ? 0x6f5a36 : 0x3d4a30,
+      roughness: 1,
+      metalness: 0,
+    });
+    scene.add(buildRibbon(samples, width + 5.2, 0, 0.006, verge));
 
     const curbMat = new THREE.MeshStandardMaterial({ color: 0xcfc8ba, roughness: 0.78, metalness: 0.06 });
     scene.add(buildRibbon(samples, 0.34, width * 0.52, 0.07, curbMat));
@@ -259,8 +277,40 @@ const World = (() => {
       const mark = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 1.85), lineMat);
       mark.position.set(p.x, 0.058, p.z);
       const nxt = samples[Math.min(samples.length - 1, i + 1)];
-      mark.lookAt(nxt.x, 0.058, nxt.z);
+      if (!alignAlongTrack(mark, p, nxt)) continue;
       scene.add(mark);
+    }
+
+    if (wetRoads) {
+      const puddleMat = new THREE.MeshPhysicalMaterial({
+        color: 0x18212a,
+        roughness: 0.06,
+        metalness: 0.72,
+        clearcoat: 1,
+        clearcoatRoughness: 0.05,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      for (let i = 18; i < samples.length - 10; i += 34) {
+        const p = samples[i];
+        const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.2 + (i % 5) * 0.22, 24), puddleMat);
+        puddle.rotation.x = -Math.PI / 2;
+        puddle.scale.set(1.8, 0.48, 1);
+        puddle.position.set(p.x + ((i % 3) - 1) * 1.8, 0.072, p.z);
+        puddle.receiveShadow = true;
+        scene.add(puddle);
+      }
+    }
+
+    const seamMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.78, metalness: 0.1 });
+    for (let i = 20; i < samples.length - 10; i += 38) {
+      const p = samples[i];
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 0.018, 0.06), seamMat);
+      seam.position.set(p.x, 0.069, p.z);
+      const nxt = samples[Math.min(samples.length - 1, i + 1)];
+      if (!alignAlongTrack(seam, p, nxt)) continue;
+      scene.add(seam);
     }
     return road;
   }
@@ -347,11 +397,24 @@ const World = (() => {
       if (theme.night) {
         const light = new THREE.PointLight(0xffe2b0, 3.4, 34);
         light.position.set(post.position.x, 7.2, post.position.z);
+        light.castShadow = quality === "high";
+        if (light.castShadow) {
+          light.shadow.mapSize.set(512, 512);
+          light.shadow.bias = -0.001;
+        }
         scene.add(light);
+        const lens = new THREE.Mesh(
+          new THREE.CircleGeometry(0.16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xffe7bd, toneMapped: false })
+        );
+        lens.position.set(post.position.x, 7.05, post.position.z);
+        lens.lookAt(post.position.x, 0, post.position.z + 20);
+        scene.add(lens);
       }
     }
 
-    const treeCount = quality === "low" ? 18 : 36;
+    const desert = theme.skyMap === "desert-haze";
+    const treeCount = desert ? (quality === "low" ? 4 : 8) : quality === "low" ? 18 : 36;
     for (let i = 0; i < treeCount; i++) {
       const idx = Math.floor(rng() * samples.length);
       const p = samples[idx];
@@ -391,7 +454,7 @@ const World = (() => {
       });
       const gateGroup = new THREE.Group();
       gateGroup.position.set(p.x, 0, p.z);
-      gateGroup.lookAt(nxt.x, 0, nxt.z);
+      alignAlongTrack(gateGroup, p, nxt);
       const gate = new THREE.Mesh(new THREE.TorusGeometry(gateR, 0.048, 10, 40), gateMat);
       gate.position.y = 1.92;
       gateGroup.add(gate);
@@ -440,7 +503,7 @@ const World = (() => {
     }
 
     for (let i = 0; i < level.obstacles; i++) {
-      const idx = Math.floor(rng() * samples.length);
+      let idx = 32 + Math.floor(rng() * Math.max(1, samples.length - 48));
       const p = samples[idx];
       const n = samples[(idx + 1) % samples.length].clone().sub(p);
       const side = new THREE.Vector3(-n.z, 0, n.x).normalize();
@@ -451,23 +514,23 @@ const World = (() => {
       obstacles.push({ type: "circle", x: c.position.x, z: c.position.z, r: 0.55, mesh: c });
     }
 
+    const start = samples[18];
+    const next = samples[24];
+    const heading = Math.atan2(next.x - start.x, next.z - start.z);
+
     const traffic = [];
     for (let i = 0; i < level.traffic; i++) {
       const mesh = Cars.trafficMesh(i + 3);
       scene.add(mesh);
       const car = {
         mesh,
-        t: 0.3 + rng() * 0.52,
-        speed: 0.018 + rng() * 0.02 + level.difficulty * 0.01,
-        lane: (rng() - 0.5) * (width * 0.35),
+        t: 0.22 + ((i + 0.35) / Math.max(1, level.traffic)) * 0.5 + rng() * 0.04,
+        speed: 0.016 + rng() * 0.016 + level.difficulty * 0.008,
+        lane: (i % 2 === 0 ? -1 : 1) * (width * 0.16 + rng() * width * 0.08),
       };
       traffic.push(car);
     }
     traffic.forEach((car) => placeTraffic({ curve }, car));
-
-    const start = samples[8];
-    const next = samples[14];
-    const heading = Math.atan2(next.x - start.x, next.z - start.z);
 
     return {
       kind: "racing",
@@ -829,19 +892,28 @@ const World = (() => {
   }
 
   function placeTraffic(world, t) {
-    const p = world.curve.getPointAt(t.t);
-    const tan = world.curve.getTangentAt(t.t);
+    const p = world.curve.getPointAt(((t.t % 1) + 1) % 1);
+    const tan = world.curve.getTangentAt(((t.t % 1) + 1) % 1);
     const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
     t.mesh.position.set(p.x + side.x * t.lane, Math.sin(t.t * 40) * 0.012, p.z + side.z * t.lane);
     t.mesh.rotation.y = Math.atan2(tan.x, tan.z);
   }
 
-  function updateTraffic(world, dt) {
+  function updateTraffic(world, dt, player) {
     if (!world.curve) return;
     world.traffic.forEach((t) => {
-      t.t = (t.t + t.speed * dt) % 1;
+      let next = (t.t + t.speed * dt) % 1;
+      if (player) {
+        const look = world.curve.getPointAt(next);
+        const dist = Math.hypot(look.x - player.x, look.z - player.z);
+        const closing = Math.abs(player.speed || 0) < 9;
+        if (dist < 12 && closing) next = t.t;
+        else if (dist < 7.5) next = t.t;
+      }
+      t.t = next;
       placeTraffic(world, t);
-      Cars.spinRig(t.mesh, 12 + t.speed * 180, 0, dt);
+      const held = player && Math.hypot(t.mesh.position.x - player.x, t.mesh.position.z - player.z) < 12 && Math.abs(player.speed || 0) < 9;
+      Cars.spinRig(t.mesh, held ? 0 : 12 + t.speed * 180, 0, dt);
       if (t.mesh.userData.body) t.mesh.userData.body.rotation.z = Math.sin(t.t * 28) * 0.012;
     });
   }

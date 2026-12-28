@@ -35,6 +35,8 @@ const Game = (() => {
   let lastGearHud = "N";
   let camLook = new THREE.Vector3();
   let camHeading = 0;
+  let simulationAccumulator = 0;
+  const FIXED_DT = 1 / 60;
   const mobile = !!window.APEX_MOBILE;
 
   function resize() {
@@ -58,8 +60,13 @@ const Game = (() => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.16;
-    renderer.useLegacyLights = false;
+    renderer.toneMappingExposure = 1.22;
+    canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      window.location.reload();
+    });
     window.GameRenderer = renderer;
     clock = new THREE.Clock();
     camera = new THREE.PerspectiveCamera(58, 1, 0.18, 720);
@@ -75,7 +82,7 @@ const Game = (() => {
     composer = new FX.EffectComposer(renderer);
     renderPass = new FX.RenderPass(menuScene, menuCam);
     composer.addPass(renderPass);
-    bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.55, 0.78);
+    bloomPass = new FX.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.48, 0.72, 0.72);
     composer.addPass(bloomPass);
     smaaPass = new FX.SMAAPass(window.innerWidth, window.innerHeight);
     composer.addPass(smaaPass);
@@ -122,12 +129,35 @@ const Game = (() => {
     menuScene.add(cyan);
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(18, 64),
-      new THREE.MeshStandardMaterial({ color: 0x12151a, metalness: 0.86, roughness: 0.12, envMapIntensity: 1.45 })
+      new THREE.MeshPhysicalMaterial({ color: 0x101318, metalness: 0.82, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.55 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     menuScene.add(floor);
-    const spec = Cars.byId((Save.active() && Save.active().selectedCar) || "coupe");
+
+    const floorRing = new THREE.Mesh(
+      new THREE.RingGeometry(5.7, 5.78, 96),
+      new THREE.MeshBasicMaterial({ color: 0xd4a054, transparent: true, opacity: 0.38, side: THREE.DoubleSide })
+    );
+    floorRing.rotation.x = -Math.PI / 2;
+    floorRing.position.y = 0.012;
+    menuScene.add(floorRing);
+
+    const backdrop = new THREE.Mesh(
+      new THREE.CylinderGeometry(16, 16, 28, 72, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x090a0d, side: THREE.BackSide })
+    );
+    backdrop.position.y = 12;
+    menuScene.add(backdrop);
+
+    const lightStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 0.035, 0.035),
+      new THREE.MeshBasicMaterial({ color: 0xe8bb72, toneMapped: false })
+    );
+    lightStrip.position.set(-0.8, 4.55, -6.4);
+    menuScene.add(lightStrip);
+    const profile = Save.active();
+    const spec = Cars.byId((profile && profile.selectedCar) || "hyper");
     menuCar = Cars.createMesh(spec.color, { model: spec.model, lights: false });
     menuCar.position.x = 0.35;
     menuScene.add(menuCar);
@@ -138,7 +168,8 @@ const Game = (() => {
   function refreshShowroom() {
     if (!menuScene) return;
     if (menuCar) menuScene.remove(menuCar);
-    const spec = Cars.byId((Save.active() && Save.active().selectedCar) || "coupe");
+    const profile = Save.active();
+    const spec = Cars.byId((profile && profile.selectedCar) || "hyper");
     menuCar = Cars.createMesh(spec.color, { model: spec.model });
     menuCar.position.x = 0.35;
     menuScene.add(menuCar);
@@ -163,9 +194,7 @@ const Game = (() => {
     renderer.shadowMap.enabled = Save.settings().shadows && quality !== "low";
     applyPixelRatio();
     renderer.toneMappingExposure = 1.16;
-    if (window.Assets && Assets.background) {
-      try { await Assets.background; } catch (e) {}
-    }
+    // Background models continue loading without blocking gameplay startup.
 
     if (window.VFX) VFX.reset();
     clearScene();
@@ -174,13 +203,12 @@ const Game = (() => {
     level = Levels.get(n);
     world = World.build(scene, level, quality);
     World.updateTraffic(world, 0);
-    window.__apexWorld = world;
     if (window.VFX) {
       VFX.attach(scene);
       VFX.startWeather(level.theme, quality);
     }
     const dusk = level.theme.skyMap === "golden-hour" || level.theme.skyMap === "dusk";
-    renderer.toneMappingExposure = level.theme.night ? 1.16 : dusk ? 1.1 : 1.12;
+    renderer.toneMappingExposure = level.theme.night ? 1.42 : dusk ? 1.12 : 1.16;
     AudioSys.setAmbience(level.theme.night || level.theme.skyMap === "storm-clouds" || level.theme.skyMap === "overcast" ? "rain" : level.theme.skyMap === "snowy-overcast" ? "snow" : "none");
 
     const profile = Save.active();
@@ -193,7 +221,8 @@ const Game = (() => {
     phys.x = world.start.x;
     phys.z = world.start.z;
     phys.heading = world.start.heading;
-    phys.invuln = 1.8;
+    phys.invuln = 2.6;
+    World.updateTraffic(world, 0, phys);
     Cars.syncMesh(carMesh, phys, 0);
 
     timeLeft = level.timeLimit;
@@ -202,6 +231,7 @@ const Game = (() => {
     raceDone = level.type === "parking";
     parkHold = 0;
     countdown = 3.2;
+    simulationAccumulator = 0;
     lastGearHud = "N";
     paused = false;
     running = true;
@@ -409,8 +439,8 @@ const Game = (() => {
     while (deltaH > Math.PI) deltaH -= Math.PI * 2;
     while (deltaH < -Math.PI) deltaH += Math.PI * 2;
     camHeading += deltaH * Math.min(1, dt * 7.8);
-    const back = reversing ? -6.6 : cinematic ? 6.4 : 8.05 + Math.min(3.0, spd * 0.072);
-    const height = cinematic ? 2.05 : 2.52 + Math.min(0.95, spd * 0.022);
+    const back = reversing ? -6.6 : cinematic ? 6.4 : 7.1 + Math.min(3.2, spd * 0.078);
+    const height = cinematic ? 2.05 : 2.18 + Math.min(1.08, spd * 0.024);
     const side = phys.steer * Math.min(0.78, spd * 0.028);
     const tx = phys.x - Math.sin(camHeading) * back + Math.cos(camHeading) * side;
     const tz = phys.z - Math.cos(camHeading) * back - Math.sin(camHeading) * side;
@@ -432,8 +462,10 @@ const Game = (() => {
       phys.z + Math.cos(camHeading) * lookAhead - Math.sin(camHeading) * phys.steer * 1.35
     );
     camera.lookAt(camLook);
-    camera.rotateZ(-phys.steer * Math.min(0.055, 0.018 + spd * 0.0014));
-    const targetFov = cinematic ? 46 : 52 + Math.min(16, spd * 0.38);
+    const steeringBank = -phys.steer * Math.min(0.055, 0.018 + spd * 0.0014);
+    const driftBank = input.brake ? -phys.steer * Math.min(0.018, spd * 0.0009) : 0;
+    camera.rotateZ(steeringBank + driftBank);
+    const targetFov = cinematic ? 46 : 50 + Math.min(19, spd * 0.46);
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.4);
     camera.updateProjectionMatrix();
     World.followSun(world, phys.x, phys.z);
@@ -491,20 +523,23 @@ const Game = (() => {
   function tick() {
     requestAnimationFrame(tick);
     const rawDt = clock.getDelta();
-    const dt = Math.min(0.05, rawDt);
+    const dt = FIXED_DT;
+    const visualDt = Math.min(0.05, rawDt);
+    const steps = Math.max(1, Math.min(2, Math.round(rawDt / FIXED_DT)));
     governFps(rawDt);
     pollPad();
 
     if (mode === "menu" || mode === "ui") {
-      showroomAngle += dt * 0.28;
+      showroomAngle += visualDt * 0.28;
       if (menuCar) {
         menuCar.rotation.y = showroomAngle;
+        menuCar.rotation.z = Math.sin(showroomAngle * 0.7) * 0.004;
         if (menuCar.userData.body) menuCar.userData.body.position.y = Math.sin(showroomAngle * 1.6) * 0.012;
       }
       menuCam.position.x = Math.sin(showroomAngle * 0.24) * 8.8;
       menuCam.position.y = 1.62 + Math.sin(showroomAngle * 0.5) * 0.08;
       menuCam.position.z = Math.cos(showroomAngle * 0.24) * 8.8;
-      menuCam.lookAt(window.innerWidth < 980 ? 0.1 : -0.55, window.innerWidth < 980 ? 2.55 : 0.5, 0);
+      menuCam.lookAt(window.innerWidth < 980 ? 0.1 : -0.55, window.innerWidth < 980 ? 2.35 : 0.5, 0);
       if (window.VFX) VFX.clearOverlay();
       renderFrame(menuScene, menuCam);
       return;
@@ -513,12 +548,19 @@ const Game = (() => {
     if (!scene || !phys) return;
 
     if (running && !paused) {
-      if (countdown > 0) {
+      for (let step = 0; step < steps; step++) {
+        if (!running) break;
+        if (countdown > 0) {
         const prev = Math.ceil(countdown);
         countdown -= dt;
         const now = Math.ceil(countdown);
         if (now !== prev && now > 0) AudioSys.count();
-        if (countdown <= 0) AudioSys.go();
+        if (countdown <= 0) {
+          AudioSys.go();
+          phys.invuln = Math.max(phys.invuln, 1.5);
+        }
+        World.updateTraffic(world, dt, phys);
+        Cars.syncMesh(carMesh, phys, dt);
         if (onHud) onHud({ type: "count", value: countdown });
         if (window.VFX) VFX.update(dt, camera.position, 0);
       } else {
@@ -526,7 +568,7 @@ const Game = (() => {
         timeLeft -= dt;
         const road = World.onRoad(world, phys.x, phys.z);
         Cars.applyInput(phys, input, dt, road);
-        World.updateTraffic(world, dt);
+        World.updateTraffic(world, dt, phys);
         collide();
         Cars.syncMesh(carMesh, phys, dt);
         if (phys.gear !== lastGearHud) {
@@ -562,9 +604,10 @@ const Game = (() => {
         }
         if (timeLeft <= 0) fail("TIME UP");
         if (phys.crashes >= 12) fail("TOO MUCH DAMAGE");
-        if (!running) return;
+        if (!running) break;
       }
-      updateCamera(dt);
+      }
+      updateCamera(visualDt);
       drawMinimap();
       if (onHud) {
         onHud({
@@ -585,7 +628,7 @@ const Game = (() => {
         });
       }
     } else if (phys) {
-      updateCamera(dt);
+      updateCamera(visualDt);
     }
 
     renderFrame(scene, camera);
@@ -605,6 +648,12 @@ const Game = (() => {
     window.addEventListener("keyup", (e) => {
       if (map[e.code]) keys[map[e.code]] = false;
     });
+    window.addEventListener("blur", () => {
+      Object.keys(keys).forEach((key) => { keys[key] = false; });
+      input.throttle = 0;
+      input.reverse = 0;
+      input.steerAnalog = 0;
+    });
     document.querySelectorAll("#touch [data-key]").forEach((btn) => {
       const k = btn.dataset.key;
       const key = k === "up" ? "up" : k === "down" ? "down" : k === "left" ? "left" : k === "right" ? "right" : "brake";
@@ -614,7 +663,11 @@ const Game = (() => {
         btn.classList.toggle("held", v);
         if (v) haptic(10);
       };
-      btn.addEventListener("pointerdown", on(true));
+      btn.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        if (btn.setPointerCapture) btn.setPointerCapture(event.pointerId);
+        on(true)(event);
+      });
       btn.addEventListener("pointerup", on(false));
       btn.addEventListener("pointercancel", on(false));
       btn.addEventListener("pointerleave", on(false));
@@ -644,7 +697,7 @@ const Game = (() => {
     setPaused(v) { paused = v; },
     isPaused() { return paused; },
     setMode(m) { mode = m; },
-    restart() { if (level) startLevel(level.n); },
+    restart() { return level ? startLevel(level.n) : Promise.resolve(); },
     currentLevel() { return level; },
     showTouch(v) {
       document.getElementById("touch").classList.toggle("hidden", !v);
